@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource/metal-mania": "^5.3.0",
-    "@fontsource/press-start-2p": "^5.3.0",
+    "@fontsource/press-start-2p": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
