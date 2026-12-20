@@ -84,6 +84,20 @@ npm run preview  # serve the production build
 
 Requires Node 18+.
 
+## Tests
+
+```sh
+npm test                          # unit tests: word lists, word picking, level data
+npx playwright install chromium   # once
+npm run test:e2e                  # builds, boots the game in headless Chromium, plays a kill
+```
+
+CI runs both on every push and pull request (`.github/workflows/ci.yml`), so
+Dependabot bumps of three.js or Vite get a green or red check before merging.
+The smoke test renders in software (SwiftShader), so it catches crashes,
+shader compile errors and black screens there, but not bugs that only show up
+on a real GPU.
+
 ## Tech notes
 
 - **Rendering:** Three.js PBR into a half-float HDR target, then bloom,
