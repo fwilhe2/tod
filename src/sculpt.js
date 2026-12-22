@@ -143,9 +143,10 @@ export function surface(field, { min, max }, cell) {
       hits++;
     }
     let wx = min[0] + (x + px / hits) * cell, wy = min[1] + (y + py / hits) * cell, wz = min[2] + (z + pz / hits) * cell;
-    let nx = field(wx + e, wy, wz) - field(wx - e, wy, wz);
-    let ny = field(wx, wy + e, wz) - field(wx, wy - e, wz);
-    let nz = field(wx, wy, wz + e) - field(wx, wy, wz - e);
+    // the slope, from the corners of a small tetrahedron
+    const p = field(wx + e, wy - e, wz - e), q = field(wx - e, wy - e, wz + e);
+    const r = field(wx - e, wy + e, wz - e), s = field(wx + e, wy + e, wz + e);
+    let nx = p - q - r + s, ny = r - p - q + s, nz = q - p - r + s;
     const len = Math.hypot(nx, ny, nz) || 1;
     nx /= len; ny /= len; nz /= len;
     // averaging rounds off detail: pull the vertex back onto the surface
