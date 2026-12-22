@@ -95,6 +95,14 @@ export class Grapple {
     z.missed = false;
     z.drawLabel(game.target === z);
     z.knockback(push);
+    if (push) { // that made an impression: time to type a word
+      for (const o of game.ghouls()) {
+        if (o === z || o.isBoss || o.state === 'dying' || o.group.position.distanceTo(game.camera.position) > 5.5) continue;
+        if (o.state === 'walk' || o.state === 'attack') o.knockback(0.8);
+        o.held = Math.max(o.held, 2.5);
+      }
+      z.held = 2.5;
+    }
   }
 
   draw() {

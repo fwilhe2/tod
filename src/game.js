@@ -812,7 +812,7 @@ export class Game {
       let best = null, bestD = Infinity;
       for (const c of this.zombies) {
         if (!this.targetable(c)) continue;
-        if (c.word[0] !== ch) continue;
+        if (c.word[c.progress] !== ch) continue; // it may have been started already
         const d = c.group.position.distanceTo(this.camera.position);
         if (d < bestD) { bestD = d; best = c; }
       }

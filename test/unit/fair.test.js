@@ -187,6 +187,28 @@ test('what grabs you keeps the word you had started on it', () => {
   assert.equal(z.state, 'dying');
 });
 
+test('a started word goes on where you left it', () => {
+  const g = quiet();
+  const z = put(g, 'graveyard', 0, 14), other = put(g, 'gloom', 3, 10);
+  z.progress = 5; // it had you by the throat in the meantime
+  type(g, 'yard');
+  assert.equal(z.state, 'dying');
+  assert.equal(other.progress, 0);
+  assert.equal(g.misses, 0);
+});
+
+test('one grab at a time: after it, the others keep their distance for a moment', () => {
+  const g = quiet();
+  const crowd = ['moan', 'howl', 'tomb', 'crypt'].map((w, i) => put(g, w, i - 1.5, 3.2, { speed: 1.5, shedQueue: [] }));
+  let grabs = 0, free = 0, longest = 99;
+  for (let t = 0; t < 40 && crowd.some((z) => z.state !== 'dying'); t += 1 / 30) {
+    if (g.grapple) { if (grabs) longest = Math.min(longest, free); free = 0; type(g, g.grapple.word); grabs++; } else free += 1 / 30;
+    step(g, 1 / 30);
+  }
+  assert.ok(grabs > 2, `${grabs} grabs`);
+  assert.ok(longest > 2.2, `only ${longest.toFixed(1)} s in between`);
+});
+
 test('something else kills what you are typing at: the letters on their way are no typos', () => {
   const g = quiet();
   const z = put(g, 'graveyard', 0, 9), other = put(g, 'crypt', 3, 12);
