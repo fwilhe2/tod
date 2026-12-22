@@ -231,3 +231,16 @@ test('reduced effects hold the camera still and reach every flashing part', () =
   assert.equal(calm.fov, 60);
   assert.ok(calm.jump < 0.01, `camera still jumps by ${calm.jump}`);
 });
+
+test('the field report names the keys that went wrong', () => {
+  const g = newGame();
+  startPlaying(g);
+  for (let i = 0; i < 6; i++) {
+    onlyGhoul(g, 'maze');
+    type(g, 'maxxze');
+    g.spawned = 0;
+    g.killed = 0;
+  }
+  g.showResults();
+  assert.equal($('r-keys').textContent, 'Z 50%');
+});

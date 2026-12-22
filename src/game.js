@@ -4,6 +4,7 @@ import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { pickWord, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
+import { KeyStats } from './keys.js';
 import { STAGES, FIGHTS, KINDS, PICKUPS } from './levels.js';
 import { Attract, loadSettings, loadScores } from './attract.js';
 import { Announcer } from './announcer.js';
@@ -114,6 +115,7 @@ export class Game {
     this.hits = 0;
     this.misses = 0;
     this.kills = 0;
+    this.keys = new KeyStats(); // letters hit and missed this run
     this.typeTime = 0;   // real seconds with something to type, for WPM
     this.coffees = 0;    // continues used
     this.nextLife = EXTRA_LIFE_EVERY;
@@ -248,6 +250,7 @@ export class Game {
     this.hp = MAX_HP;
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;
+    this.keys = new KeyStats();
     this.nextLife = EXTRA_LIFE_EVERY;
     this.freezeT = 0; this.doubleT = 0;
     this.usedPhrases = [];
@@ -500,6 +503,8 @@ export class Game {
     $('r-combo').textContent = this.maxCombo;
     $('r-wpm').textContent = wpm;
     $('r-kills').textContent = this.kills;
+    $('r-keys').textContent = this.keys.weakest(3)
+      .map((k) => `${this.keyName(k.ch)} ${num(this.lang, k.accuracy * 100)}%`).join('  ') || '—';
     $('r-coffee').textContent = this.tr('cups', this.coffees);
     let rank = 'D';
     if (acc >= 97 && this.coffees === 0 && wpm >= 45) rank = 'S';
@@ -510,6 +515,11 @@ export class Game {
     this.hud.root.style.display = 'none';
     this.showScreen('results');
     this.setState('results');
+  }
+
+  keyName(ch) {
+    if (ch === ' ') return this.tr('keySpace');
+    return ch === 'ß' ? ch : ch.toUpperCase();
   }
 
   leaveResults() {
@@ -709,11 +719,13 @@ export class Game {
     }
     if (z.word[z.progress] === ch) {
       z.progress++;
+      this.keys.hit(ch);
       this.registerHit(z);
       z.drawLabel(true);
       if (z.progress >= z.word.length) this.killZombie(z);
     } else {
       z.missed = true;
+      this.keys.miss(z.word[z.progress]);
       this.registerMiss();
       z.drawLabel(true);
     }
@@ -735,10 +747,12 @@ export class Game {
   typeBoss(ch) {
     if (this.phrase[this.phraseProgress] === ch) {
       this.phraseProgress++;
+      this.keys.hit(ch);
       this.registerHit(this.boss);
       this.drawPhrase();
       if (this.phraseProgress >= this.phrase.length) this.damageBoss();
     } else {
+      this.keys.miss(this.phrase[this.phraseProgress]);
       this.registerMiss();
     }
     this.updateHUD();
