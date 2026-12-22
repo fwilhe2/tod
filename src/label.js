@@ -86,6 +86,9 @@ export class WordLabel {
     this.tex.needsUpdate = true;
   }
 
+  // how much light there is to read by, 0..1
+  dim(k) { this.sprite.material.color.setHex(0xb8b8b8).multiplyScalar(k); }
+
   dispose() {
     this.tex.dispose();
     this.sprite.material.dispose();

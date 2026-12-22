@@ -288,12 +288,13 @@ export class Gun {
       p.material.opacity = k;
       p.scale.setScalar((this.flashScale ?? 1) * (0.7 + k * 0.5));
     }
-    this.flashLight.intensity = 40 * k;
+    this.flashLight.intensity = (this.dark ? 60 : 40) * k;
+    this.flashLight.distance = this.dark ? 26 : 9;
   }
 
   update(dt, time) {
     this.recoil *= Math.exp(-dt * 13);
-    this.flashLife = Math.max(0, this.flashLife - dt / 0.065);
+    this.flashLife = Math.max(0, this.flashLife - dt / (this.dark ? 0.13 : 0.065)); // in the dark, the eye holds on to it
     this.setFlash(this.flashLife);
 
     // swing onto the current target instead of snapping

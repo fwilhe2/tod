@@ -3,6 +3,7 @@
 // continuous walk up the canal.
 //
 // mood: index into world.js MOODS.  mix: spawn weights per ghoul kind.
+// blackout: the power fails for the middle part of the wave.
 // pickups: how many power-up canisters drift through the district.
 
 export const STAGES = [
@@ -13,7 +14,7 @@ export const STAGES = [
         mix: { walker: 1 }, sub: { en: 'THEY CAN SMELL TYPOS', de: 'SIE RIECHEN TIPPFEHLER' } },
       { mood: 1, tier: 1, count: 12, simult: 2, speed: [0.7, 0.95], pickups: 1,
         mix: { walker: 0.75, runner: 0.25 }, sub: { en: 'SOME OF THEM RUN', de: 'MANCHE RENNEN' } },
-      { mood: 2, tier: 1, count: 14, simult: 3, speed: [0.75, 1.0], pickups: 2,
+      { mood: 2, tier: 1, blackout: true, count: 14, simult: 3, speed: [0.75, 1.0], pickups: 2,
         mix: { walker: 0.6, runner: 0.2, crawler: 0.2 }, sub: { en: 'WATCH YOUR ANKLES', de: 'ACHTE AUF DEINE KNÖCHEL' } },
     ],
     boss: 'gondolier', bossMood: 6, bossHP: 4,
@@ -35,7 +36,7 @@ export const STAGES = [
     areas: [
       { mood: 9, tier: 3, count: 15, simult: 3, speed: [0.9, 1.2], pickups: 2,
         mix: { walker: 0.45, runner: 0.2, crawler: 0.15, bloater: 0.1, brute: 0.1 }, sub: { en: 'ASH IN THE AIR', de: 'ASCHE IN DER LUFT' } },
-      { mood: 2, tier: 3, count: 16, simult: 4, speed: [0.95, 1.25], pickups: 2,
+      { mood: 2, tier: 3, blackout: true, count: 16, simult: 4, speed: [0.95, 1.25], pickups: 2,
         mix: { walker: 0.35, runner: 0.3, crawler: 0.15, bloater: 0.1, brute: 0.1 }, sub: { en: 'LIGHTS OUT', de: 'LICHT AUS' } },
       { mood: 10, tier: 4, count: 16, simult: 3, speed: [1.0, 1.3], pickups: 3,
         mix: { walker: 0.4, runner: 0.2, crawler: 0.1, bloater: 0.15, brute: 0.15 }, sub: { en: 'THE LAST BLOCK', de: 'DER LETZTE BLOCK' } },

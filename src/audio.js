@@ -129,6 +129,23 @@ export class Sfx {
     if (s % 32 === 0) this.mnoise(t, 1.1, 4200, 0.16);           // crash
   }
 
+  // the district's transformer gives up, or thinks better of it
+  powerDown() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.12, 'highpass', 2500, 0.5, 700, 0.5);
+    this.tone(t, 1.6, 'sawtooth', 220, 28, 0.2, 0.5);
+    this.tone(t, 1.3, 'square', 100, 20, 0.12, 0.4);
+  }
+
+  powerUp() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.08, 'lowpass', 1400, 0.6, 200, 0.4);
+    this.tone(t, 0.9, 'sawtooth', 40, 100, 0.14, 0.4);
+    this.tone(t + 0.1, 1.2, 'square', 100, null, 0.03, 0.3);
+  }
+
   // the battery is full
   charged() {
     if (!this.ctx) return;

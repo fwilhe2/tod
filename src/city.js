@@ -119,6 +119,7 @@ export function buildCity(scene) {
   row(-12.4, 1);   // street side
   row(27.2, -1);   // across the canal
 
+  const facades = [];
   for (let s = 0; s < FACADE_STYLE_COUNT; s++) {
     if (!facadeGeos[s].length) continue;
     const maps = facadeMaps(s);
@@ -132,11 +133,15 @@ export function buildCity(scene) {
       roughness: 0.88,
       vertexColors: true,
     });
+    facades.push(mat);
     scene.add(new THREE.Mesh(mergeGeometries(facadeGeos[s]), mat));
   }
   scene.add(new THREE.Mesh(mergeGeometries(trimGeos),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })));
   scene.add(new THREE.Mesh(mergeGeometries(roofGeos),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })));
-  return { lanterns };
+  return {
+    lanterns,
+    setPower(k) { for (const mat of facades) mat.emissiveIntensity = 1.9 * k; }, // the lit windows
+  };
 }

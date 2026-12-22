@@ -53,6 +53,8 @@ export class Game {
     this.lamp = null;    // set by main.js, the light on your shoulder
     this.lampPower = 32;
     this.lampLevel = 1;
+    this.dark = false;   // power failure
+    this.gloom = 0;      // the same, but gradual
     this.fovKick = 0;
     this.groanT = 3;
     this.beatT = 0;
@@ -1162,6 +1164,23 @@ export class Game {
     return cam.worldToLocal(z.headWorldPos(new THREE.Vector3()));
   }
 
+  // Some districts lose power for the middle part of the wave. Then there are
+  // muzzle flashes, lightning, and eyes.
+  updatePower(dt) {
+    const done = this.killed / this.waveCount();
+    const dark = this.state === 'playing' && !!this.fight?.blackout && done >= 0.3 && done < 0.75;
+    if (dark !== this.dark) {
+      this.dark = dark;
+      if (dark) {
+        this.sfx.powerDown();
+        this.shout(this.tr('blackout'), 'bad', this.tr('blackoutSub'));
+      } else this.sfx.powerUp();
+      if (this.world) this.world.dark = dark;
+      this.gun.dark = dark;
+    }
+    this.gloom += ((dark ? 1 : 0) - this.gloom) * (1 - Math.exp(-dt * 3));
+  }
+
   // ---------------- per-frame update ----------------
   // main calls advance() with the real frame dt; bullet-time scales it here
   advance(rawDt) {
@@ -1209,6 +1228,7 @@ export class Game {
       this.sfx.setIntensity(danger);
     }
 
+    this.updatePower(dt);
     if (this.mustType()) this.typeTime += rawDt;
 
     // power-up timers run in combat only
@@ -1374,7 +1394,7 @@ export class Game {
     }
     this.gun.group.visible = !this.grapple && !['title', 'results', 'initials'].includes(this.state);
     // the shoulder lamp turns to a face this close, but must not burn it out
-    this.lampLevel += ((this.grapple ? 0.09 : 1) - this.lampLevel) * (1 - Math.exp(-dt * 10));
+    this.lampLevel += ((this.grapple ? 0.09 : this.dark ? 0 : 1) - this.lampLevel) * (1 - Math.exp(-dt * 10));
     if (this.lamp) {
       this.lamp.intensity = this.lampPower * this.lampLevel;
       this.lamp.angle = this.grapple ? 0.9 : 0.5;
@@ -1396,6 +1416,7 @@ export class Game {
       const d = z.group.position.distanceTo(cam.position);
       const k = Math.max(1, d / 11) / (z.scale ?? 1);
       z.label.scale.set(z.baseLabelW * k, (96 / 90) * k, 1);
+      z.wl.dim(1 - this.gloom * (z === this.target ? 0 : Math.min(0.65, Math.max(0, (d - 5) / 12))));
     }
 
     this.updateTypebar();

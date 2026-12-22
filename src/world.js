@@ -265,7 +265,8 @@ export function buildWorld(scene, sfx, renderer) {
   // cast-iron lampposts along the quay and lanterns bracketed to the
   // houses opposite, all with flickering halos
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5, metalness: 0.7 });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd9a0).multiplyScalar(2.2) });
+  const BULB = new THREE.Color(0xffd9a0).multiplyScalar(2.2);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: BULB.clone() });
   const lampGlowTex = glowTexture('rgba(255,205,130,0.9)', 'rgba(255,160,60,0.25)');
   const lampGlows = [];
   const ironGeos = [], bulbGeos = [];
@@ -448,10 +449,14 @@ export function buildWorld(scene, sfx, renderer) {
   let strike = 0;              // 1 → 0 while a flash decays
   let nextStrike = rand(6, 14);
 
+  // mains power: 1 on, 0 the whole district is dark
+  let power = 1, wanted = 1, since = 9;
+
   let t = 0;
   return {
     mirror,
     storm: false, // whatever the district's own weather is
+    dark: false, // the power is out
     calm: false, // steady lamps, and lightning that glows instead of strobing
     strike() { nextStrike = 0; },
     renderReflection(camera) {
@@ -482,13 +487,27 @@ export function buildWorld(scene, sfx, renderer) {
       sky.uniforms.haze.value = Math.min(1, Math.max(0, (cur.fog - 0.016) / 0.016)) * 0.8;
       cur.bg.lerp(new THREE.Color(mood.bg), mk);
       cur.moonC.lerp(new THREE.Color(mood.moonC), mk);
+      // the lights go with a stutter, and come back with one
+      const want = this.dark ? 0 : 1;
+      if (want !== wanted) { wanted = want; since = 0; }
+      since += dt;
+      if (power !== want) {
+        power += (want - power) * (1 - Math.exp(-dt * 6));
+        if (since < 0.8 && !this.calm) power = Math.sin(Math.floor(since * 16) * 7.3) > 0 ? 0.9 : 0.1;
+        else if (Math.abs(want - power) <= 0.004) power = want;
+        city.setPower(power);
+        bulbMat.color.copy(BULB).multiplyScalar(Math.max(0.015, power));
+        lamp.intensity = 80 * power;
+      }
+      const night = 0.16 + 0.84 * power; // what the sky alone still gives
       scene.fog.density = cur.fog;
-      hemi.intensity = cur.hemi;
+      hemi.intensity = cur.hemi * night;
+      moonlight.intensity = 1.3 * night;
       rain.material.opacity = cur.rain;
       moonlight.color.copy(cur.moonC);
       sky.dome.position.copy(camPos);
       sky.uniforms.time.value = t;
-      sky.uniforms.cover.value = cur.cloud;
+      sky.uniforms.cover.value = cur.cloud * (0.2 + 0.8 * power);
       sky.uniforms.moonColor.value.copy(cur.moonC);
 
       // ripple the canal near the camera
@@ -560,7 +579,8 @@ export function buildWorld(scene, sfx, renderer) {
           ? Math.max(0.05, 0.4 + n * 0.42)
           : 0.5 + n * 0.06;
         lg.k = op / 0.5;
-        haloOpacity.array[i] = op;
+        lg.k *= power;
+        haloOpacity.array[i] = op * power;
         coneStrength.array[i] = lg.k;
       });
       haloOpacity.needsUpdate = coneStrength.needsUpdate = true;
@@ -580,7 +600,7 @@ export function buildWorld(scene, sfx, renderer) {
       nextStrike -= dt;
       if (nextStrike <= 0) {
         strike = 1;
-        nextStrike = this.storm ? rand(2, 5) : rand(mood.bolt[0], mood.bolt[1]);
+        nextStrike = this.storm || this.dark ? rand(2, 5) : rand(mood.bolt[0], mood.bolt[1]);
         // most strikes fork down visibly behind the rooftops; some are sheet lightning
         if (Math.random() < 0.65) { buildBolt(camPos); boltMesh.visible = true; }
         else { boltDir.set(rand(-60, 60), 80, -rand(30, 90)).normalize(); boltMesh.visible = false; }

@@ -216,6 +216,25 @@ test('in overdrive a boss loses his words from both ends', () => {
   assert.ok(typed <= phrase.length / 2 + 2, `${typed} letters for ${phrase.length}`);
 });
 
+test('the power fails for the middle of the wave, and comes back', () => {
+  const g = newGame({ settings: { mode: 'endless' } });
+  g.world = { setMood() {}, dark: false };
+  g.startGame();
+  g.fightIdx = 2;
+  g.startWave();
+  stepUntil(g, 'playing');
+  const lit = [];
+  for (let k = 0; k < g.waveCount(); k++) {
+    g.hp = 5;
+    g.killed = k;
+    step(g, 0.1);
+    lit.push(!g.world.dark);
+  }
+  assert.ok(lit[0] && lit.at(-1));
+  assert.ok(lit.filter((on) => !on).length >= 4);
+  assert.equal(lit.join().split('true,false').length, 2, 'once, not on and off');
+});
+
 test('delayed kills do not leak into the next run', () => {
   const g = newGame();
   startPlaying(g);
