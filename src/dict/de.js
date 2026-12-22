@@ -219,6 +219,9 @@ export default {
     },
   },
 
+  // einem Ghul zugerufen, der dich am Kragen hat
+  panic: ['hau ab', 'lass los', 'nein', 'weg da', 'schubs', 'tritt', 'zurück', 'heute nicht', 'kopfnuss', 'igitt', 'pfui', 'mundwasser'],
+
   question: {
     prompt: 'BEVOR ICH VERROTTE, ANTWORTE MIR: WARUM KÄMPFST DU?',
     answers: [

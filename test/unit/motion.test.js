@@ -70,6 +70,26 @@ test('a ghoul that loses a leg goes down smoothly and crawls on', () => {
   }
 });
 
+test('taking hold and being shoved off are smooth too', () => {
+  for (const kind of ['walker', 'runner', 'brute']) {
+    const z = ghoul(kind, -5);
+    let held = 0;
+    const { worst, where } = follow(z, 60 * 12, (event) => {
+      if (event === 'strike') {
+        z.clutch = { face: CAMERA.clone().add(new THREE.Vector3(0, 0, -0.55)), hands: [-0.3, 0.3].map((x) => new THREE.Vector3(x, 1.3, -0.35)), snap: 0 };
+        z.setState('grab');
+      }
+      if (z.state === 'grab') {
+        held++;
+        z.clutch.snap = Math.max(0, Math.sin(held / 10));
+        if (z.stateT > 1.5) z.knockback(2);
+      }
+    });
+    assert.ok(held > 60, `${kind} never took hold`);
+    assert.ok(worst < 12, `${kind}: ${worst.toFixed(1)}° in one frame, ${where}`);
+  }
+});
+
 test('arms are carried, not waved', () => {
   for (const kind of ['walker', 'runner', 'brute']) for (let n = 0; n < 4; n++) {
     const z = ghoul(kind);

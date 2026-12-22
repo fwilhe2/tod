@@ -12,11 +12,13 @@ import { createRoute } from './modes.js';
 import { seededRandom, today } from './rng.js';
 import { Attract, loadSettings, loadScores, modeLabel } from './attract.js';
 import { Announcer } from './announcer.js';
+import { Grapple } from './grapple.js';
 
 const ADVANCE_DIST = 26;
 const RAIL_END = -330; // the street is 440 long, keep some of it ahead
 const MAX_HP = 5;
 const EXTRA_LIFE_EVERY = 30000;
+const LAMP_FAR = new THREE.Vector3(-0.3, -1.3, -12), LAMP_NEAR = new THREE.Vector3(0, -0.02, -0.6);
 const COMBO_SHOUTS = [
   [10, 'NICE!', 'nice', ''], [25, 'GREAT!', 'great', 'good'], [50, 'EXCELLENT!', 'excellent', 'good'],
   [75, 'INCREDIBLE!', 'incredible', 'cool'], [100, 'UNSTOPPABLE!', 'unstoppable', 'bad'],
@@ -45,6 +47,9 @@ export class Game {
     this.gun = gun;
     this.world = null;   // set by main.js, drives district moods
     this.post = null;    // set by main.js, screen-space hurt/kill pulses
+    this.lamp = null;    // set by main.js, the light on your shoulder
+    this.lampPower = 32;
+    this.lampLevel = 1;
     this.fovKick = 0;
     this.groanT = 3;
     this.beatT = 0;
@@ -62,6 +67,7 @@ export class Game {
 
     this.zombies = [];   // ghouls, power-up canisters and boss projectiles
     this.target = null;
+    this.grapple = null; // the ghoul that has you by the collar
     this.pending = [];   // things due shortly on the game's own clock {t, fn}
     this.fx = new Fx(scene); // instanced blood, gibs, decals, sparks, smoke
     this.effects = new Effects(scene, camera, gun, this.fx); // tracers, limbs, shells, rings, popups
@@ -225,6 +231,8 @@ export class Game {
     this.zombies = [];
     this.pending = [];
     this.target = null;
+    this.grapple = null;
+    $('panic').classList.remove('on');
   }
 
   startGame() {
@@ -633,6 +641,7 @@ export class Game {
     this.zombies = [];
     this.pending = [];
     this.target = null;
+    this.grapple = null;
     this.showScreen(null);
     this.sfx.coin();
     this.say('Here we go!', 'Weiter gehts!');
@@ -712,6 +721,7 @@ export class Game {
   }
 
   typeCombat(ch) {
+    if (this.grapple) { this.grapple.type(ch); this.updateHUD(); return; }
     let z = this.target;
     if (z && (z.state === 'dying' || z.dead)) { z = null; this.target = null; }
     if (!z) {
@@ -747,7 +757,7 @@ export class Game {
   // think better of it: free the lock for something more urgent
   dropTarget() {
     const z = this.target;
-    if (!z || !['playing', 'intro', 'volley'].includes(this.state)) return;
+    if (!z || this.grapple || !['playing', 'intro', 'volley'].includes(this.state)) return;
     this.target = null;
     z.progress = 0;
     z.drawLabel(false);
@@ -820,7 +830,8 @@ export class Game {
 
   multiplier() { return Math.min(8, 1 + Math.floor(this.combo / 10)); }
 
-  registerHit(z) {
+  // a letter that was right, wherever it went
+  countLetter() {
     this.hits++;
     this.stage.hits++;
     this.combo++;
@@ -834,6 +845,10 @@ export class Game {
       this.shout('GODLIKE!', 'cool', `${this.combo} COMBO`);
       this.announcer.say('godlike', { lang: 'en' });
     }
+  }
+
+  registerHit(z) {
+    this.countLetter();
     this.sfx.shot(this.combo);
     this.gun.fire();
     this.effects.shell();
@@ -872,6 +887,7 @@ export class Game {
   // opts.blast: caught in a bloater's explosion (no shooting, just chunks)
   killZombie(z, opts = {}) {
     if (z.state === 'dying') return;
+    if (this.grapple?.z === z) this.grapple.end(0);
     if (this.target === z) this.target = null;
     if (z.isPickup) { this.collectPickup(z); return; }
     if (z.isProjectile) { this.shootDown(z); return; }
@@ -1192,7 +1208,7 @@ export class Game {
         break;
       case 'playing': {
         const alive = this.zombies.filter((z) => z.state !== 'dying' && !z.isFloater).length;
-        this.spawnTimer -= dt;
+        if (!this.grapple) this.spawnTimer -= dt;
         // nobody left to shoot at: send the next one in early
         if (alive === 0 && this.spawned > 0) this.spawnTimer = Math.min(this.spawnTimer, 0.35);
         if (this.spawned < this.waveCount() && alive < this.waveSimult() && this.spawnTimer <= 0) {
@@ -1334,7 +1350,14 @@ export class Game {
       if (this.shakeT > 0 && !this.settings.calm) cam.position.y += rand(-1, 1) * this.shakeT * 0.3;
       cam.lookAt(6 + Math.sin(t * 0.07) * 6, 1.6, z - 20);
     }
-    this.gun.group.visible = !['title', 'results', 'initials'].includes(this.state);
+    this.gun.group.visible = !this.grapple && !['title', 'results', 'initials'].includes(this.state);
+    // the shoulder lamp turns to a face this close, but must not burn it out
+    this.lampLevel += ((this.grapple ? 0.09 : 1) - this.lampLevel) * (1 - Math.exp(-dt * 10));
+    if (this.lamp) {
+      this.lamp.intensity = this.lampPower * this.lampLevel;
+      this.lamp.angle = this.grapple ? 0.9 : 0.5;
+      this.lamp.target.position.lerp(this.grapple ? LAMP_NEAR : LAMP_FAR, 1 - Math.exp(-dt * 12));
+    }
     this.fovKick *= Math.exp(-dt * 7);
     cam.fov = 60 + (this.settings.calm ? 0 : this.fovKick);
     cam.updateProjectionMatrix();
@@ -1342,7 +1365,7 @@ export class Game {
     this.gun.aimAt(this.aimLocal(cam));
     this.gun.update(dt, this.time);
 
-    this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.target, cam.position);
+    this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple ? null : this.target, cam.position);
 
     // keep word labels legible at distance
     for (const z of this.zombies) {
@@ -1364,9 +1387,10 @@ export class Game {
 
   updateZombies(dt, harmless = false) {
     const slow = this.freezeT > 0 ? 0.3 : 1;
+    this.grapple?.update(dt);
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
-      const ev = z.update(dt, this.camera.position, slow);
+      const ev = z.update(dt, this.camera.position, this.grapple && this.grapple.z !== z ? 0.25 : z.state === 'grab' ? 1 : slow); // the others let it eat
       // a burning corpse sheds embers and smoke
       if (!z.isFloater && z.state === 'dying' && z.stateT > 0.4 && z.stateT < 1.5) {
         const at = z.fleshWorldPos(new THREE.Vector3());
@@ -1398,8 +1422,12 @@ export class Game {
           this.killZombie(z, { blast: true, chain: 0 });
           this.post?.splat('hurt');
         } else {
-          if (live) this.damagePlayer(z.damage);
-          z.knockback();
+          // in reach: it grabs hold, if it has the hands for it and you are free
+          if (live && !z.crawl && !z.armless && !this.grapple && this.state !== 'advance') this.grapple = new Grapple(this, z);
+          else {
+            if (live) this.damagePlayer(z.armless ? 1 : z.damage);
+            z.knockback();
+          }
         }
       }
       if (z.dead) {
@@ -1438,7 +1466,7 @@ export class Game {
 
   updateTypebar() {
     const z = this.target;
-    if (['playing', 'intro', 'volley'].includes(this.state) && z && z.state !== 'dying') {
+    if (['playing', 'intro', 'volley'].includes(this.state) && z && !this.grapple && z.state !== 'dying') {
       const done = z.word.slice(0, z.progress);
       const todo = z.word.slice(z.progress);
       const html = `<span class="done">${done}</span><span class="todo">${todo}</span>`;

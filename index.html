@@ -108,6 +108,17 @@
     #typebar .done { color: var(--amber); }
     #typebar .todo { color: #ffffff; }
 
+    /* a ghoul has you by the collar */
+    #panic { position: absolute; bottom: 5%; left: 0; right: 0; text-align: center; display: none; }
+    #panic.on { display: block; }
+    #panic-word {
+      display: inline-block; font-size: clamp(34px, 5vw, 64px); color: #fff; white-space: pre;
+      text-shadow: 5px 5px 0 #000, 0 0 26px rgba(255,40,40,0.95); animation: shake 0.09s steps(2) infinite;
+    }
+    #panic-word .done { color: var(--blood); }
+    #panic-bar { width: min(420px, 60vw); height: 14px; border: 3px solid #fff; margin: 16px auto 0; padding: 2px; background: #200; }
+    #panic-time { height: 100%; background: var(--blood); }
+
     /* announcer shouts */
     #shouts { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
     .shout {
@@ -299,6 +310,7 @@
     </div>
     <div id="banner"></div>
     <div id="typebar"></div>
+    <div id="panic"><div id="panic-word"></div><div id="panic-bar"><div id="panic-time"></div></div></div>
     <div id="bossui">
       <div id="bossname"></div>
       <div id="bosshp"><div style="width:100%"></div></div>

@@ -243,7 +243,7 @@ export class Motion {
     const { bones: B, J } = this, parent = this.matrixOf('body', 'spine', 'chest');
     for (const f of this.feet) {
       const s = f.side, p = this.grip ? f.local.copy(this.toLocal(f.grip, v5)).setY((f.grip.y - this.z.group.position.y) / this.unit) : this.toLocal(f.at, f.local).setY(0.035 + f.lift);
-      const pole = v4.set(s, 0.55, -0.5).clone();
+      const pole = (this.z.state === 'grab' ? v4.set(s, -0.9, -0.2) : v4.set(s, 0.55, -0.5)).clone(); // elbows out of your face
       const arm = reachFor(B[`shoulder${f.i}`], B[`elbow${f.i}`], parent, p, pole, J.upperArm, J.forearm, -1, this.gripping, q4.clone());
       // palms down, fingers ahead, drooping while in the air
       q1.setFromRotationMatrix(m1.makeBasis(v1.set(0, s, 0), v2.set(0, 0, -1), v3.set(-s, 0, 0)));
@@ -353,6 +353,7 @@ export class Motion {
     let hurry = 1, landed = null;
 
     if (z.crawl) return this.crawl(t, dt, look);
+    if (z.state !== 'rise' && z.state !== 'grab') this.gripping = Math.max(0, this.gripping - dt * 6);
 
     if (!['rise', 'dying', 'trip'].includes(z.state)) landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
     if (z.state !== 'rise') this.slipFeet(z.state === 'walk' ? 1.15 : 1); // a walking foot steps in time
@@ -390,6 +391,7 @@ export class Motion {
         hurry = bite ? { all: 2.2, a: 3.2, e: 3.2, j: 3.5, h: 2 } : { all: 1.7, a: 2.4, e: 2.4 };
         break;
       }
+      case 'grab': this.grab(t, p); look = 0; hurry = { all: 2.2, a: 2, e: 2, j: 3 }; break;
       case 'knock': {
         // thrown back: the chest first, everything else is dragged along
         const q = 1 - smooth(0.15, 0.75, p);
@@ -446,7 +448,7 @@ export class Motion {
   rise(t, p) {
     const { z } = this;
     if (!this.grip) {
-      this.grip = true;
+      this.grip = true; // of the edge
       for (const f of this.feet) {
         f.grip = this.home({ side: f.side, x: 0.24, z: 0.42 }, new THREE.Vector3()).setY(0.28);
         f.u = 1;
@@ -462,6 +464,18 @@ export class Motion {
     t.l0x = lerp(-0.1, -1.1, smooth(0.55, 1.15, p)); t.k0x = lerp(0.35, 1.5, smooth(0.55, 1.15, p));
     t.l1x = 0.1; t.k1x = 0.5;
     t.jaw = 0.6;
+  }
+
+  // Got you. Bent over you, hands in your collar, mouth open.
+  grab(t, p) {
+    const { z } = this;
+    this.grip = true;
+    this.feet.forEach((f, i) => { f.grip = z.clutch.hands[i]; this.home(f, f.at); f.u = 1; });
+    t.px = 0; t.bz = 0; t.by = 0;
+    this.gripping = Math.max(this.gripping, smooth(0, 0.35, p));
+    this.back(t, 0.62, z.pose.twist * 0.5);
+    for (const i of [0, 1]) this.reach(t, i, 1);
+    t.jaw = 0.18 + 0.75 * (z.clutch.snap ?? 0);
   }
 
   // One leg is gone: onto the knee, onto the belly, hands out to break the fall.
@@ -487,6 +501,7 @@ export class Motion {
     now.pz = 0;
     this.gait = GAITS.crawler;
     this.standing = 0;
+    this.grip = false;
     for (const f of this.feet) { Object.assign(f, { x: 0.19, z: 0.66, u: 1, lift: 0 }); this.home(f, f.at); }
   }
 

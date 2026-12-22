@@ -105,6 +105,63 @@ test('a tough one loses a leg, gets a new word and dies of that', () => {
   assert.equal(g.kills, 1);
 });
 
+// let the only ghoul on the street walk up and take hold
+function getGrabbed(g, word = 'crypt') {
+  g.pickupsLeft = 0;
+  g.spawned = g.waveCount(); // nobody else is coming
+  const z = onlyGhoul(g, word);
+  z.group.position.z = g.baseZ - 4;
+  for (let i = 0; i < 300 && !g.grapple; i++) step(g, 1 / 30);
+  assert.equal(z.state, 'grab');
+  return z;
+}
+
+test('typing the panic word in time gets a ghoul off you unharmed', () => {
+  const g = newGame();
+  startPlaying(g);
+  const z = getGrabbed(g), hp = g.hp;
+  assert.notEqual(z.word, 'crypt');
+  press(g, 'Backspace');
+  assert.equal(g.target, z, 'there is no letting go of this one');
+  type(g, z.word);
+  assert.equal(g.grapple, null);
+  assert.equal(z.state, 'knock');
+  assert.equal(z.word, 'crypt');
+  assert.equal(z.progress, 0);
+  assert.equal(g.hp, hp);
+  assert.equal(g.kills, 0);
+  step(g, 1);
+  assert.ok(g.camera.position.z - z.group.position.z > 4, 'it was pushed well away');
+  assert.ok(Math.abs(z.group.position.y) < 0.05, 'and stands on the street');
+});
+
+test('a panic word typed too late costs a heart', () => {
+  const g = newGame();
+  startPlaying(g);
+  const z = getGrabbed(g), hp = g.hp;
+  // its face is right in front of yours by then
+  step(g, 1);
+  const face = z.headWorldPos(g.camera.position.clone());
+  assert.ok(face.distanceTo(g.camera.position) < 1.1, `${face.distanceTo(g.camera.position).toFixed(2)} m away`);
+  step(g, 4);
+  assert.equal(g.grapple, null);
+  assert.equal(g.hp, hp - 1);
+  assert.equal(z.word, 'crypt');
+});
+
+test('no hands, no hold: it bites at once', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  const z = onlyGhoul(g, 'crypt'), hp = g.hp;
+  z.corpse.sever('elbow0');
+  z.corpse.sever('elbow1');
+  z.group.position.z = g.baseZ - 4;
+  for (let i = 0; i < 400 && g.hp === hp; i++) step(g, 1 / 30);
+  assert.equal(g.hp, hp - 1);
+  assert.equal(g.grapple, null);
+});
+
 test('delayed kills do not leak into the next run', () => {
   const g = newGame();
   startPlaying(g);

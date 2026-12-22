@@ -67,7 +67,7 @@ export class Zombie {
     this.progress = 0;
     this.speed = speed;
     this.pace = speed; // what it currently manages
-    this.state = 'walk'; // walk | rise | trip | attack | knock | dying | idle | stagger | throw
+    this.state = 'walk'; // walk | rise | trip | attack | grab | knock | dying | idle | stagger | throw
     this.stateT = 0;
     this.dead = false;   // fully finished, safe to remove
     this.t = rand(0, 10);
@@ -116,6 +116,7 @@ export class Zombie {
       blending: THREE.AdditiveBlending, depthWrite: false, opacity: this.isBoss ? 0.9 : 0.75,
     }));
     this.glowBase = this.glowMat.opacity;
+    this.glare = 1;
 
     const g = new THREE.Group();
     g.position.set(x, 0, z);
@@ -551,8 +552,10 @@ export class Zombie {
     this.label.visible = false;
   }
 
-  knockback() {
+  // push: how hard, 1 is two metres
+  knockback(push = 1) {
     this.setState('knock');
+    this.shoved = push;
     this.progress = 0;
     this.drawLabel(false);
   }
@@ -656,7 +659,7 @@ export class Zombie {
       case 'knock': {
         // stumbles back two metres
         const q = Math.min(p / 0.75, 1);
-        forward(-36 * (this.kind === 'brute' ? 0.5 : 1) * q * (1 - q) ** 2);
+        forward(-36 * this.shoved * (this.kind === 'brute' ? 0.5 : 1) * q * (1 - q) ** 2);
         this.pace = 0;
         if (q === 1) this.setState('walk');
         break;
@@ -690,6 +693,18 @@ export class Zombie {
     const eyes = 1.75 * RIG * this.scale;
     const look = Math.atan2((this.crawl ? 0.45 : eyes) - camPos.y, Math.max(dist, 1.5));
     const landed = this.motion.update(dt, { dist, look });
+    if (this.state === 'grab') {
+      // its face goes where the clutch says, the rest hangs from that
+      g.updateMatrixWorld(true);
+      g.position.add(this.clutch.face.clone().sub(this.headWorldPos(new THREE.Vector3())).multiplyScalar(1 - Math.exp(-dt * 16 * smooth(-0.1, 0.4, p))));
+    } else if (this.state !== 'rise' && this.state !== 'dying') g.position.y *= Math.exp(-dt * 7);
+    // eyes this close would blind you
+    const glare = this.state === 'grab' ? 0.22 : 1;
+    if (this.state !== 'dying' && Math.abs(glare - this.glare) > 0.005) {
+      this.glare += (glare - this.glare) * (1 - Math.exp(-dt * 8));
+      this.glowMat.opacity = this.glowBase * this.glare;
+      this.eyeMat.color.copy(this.eyeBase).multiplyScalar(this.glare);
+    }
     // brutes shake the street with every footfall
     if (landed && this.kind === 'brute' && this.state === 'walk') event = 'step';
     return event;

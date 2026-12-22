@@ -215,6 +215,9 @@ export default {
     },
   },
 
+  // shouted at a ghoul that has you by the collar
+  panic: ['get off', 'let go', 'no', 'push', 'shove', 'back off', 'kick', 'not today', 'headbutt', 'elbow', 'gross', 'mouthwash'],
+
   question: {
     prompt: 'BEFORE I ROT, ANSWER ME: WHY DO YOU FIGHT?',
     answers: [

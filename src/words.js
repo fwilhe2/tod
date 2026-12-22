@@ -66,6 +66,13 @@ export function question() {
   return { prompt: q.prompt, answers: q.answers.map((a) => ({ ...a, text: typed(a.text) })) };
 }
 
+// What you shout with a corpse at your throat. Its first letter may clash with
+// a word on the street: nothing else can be typed while it holds you.
+export function panicWord(inUse, rng = Math.random) {
+  const list = LANGS[cfg.lang].panic.map(typed).filter((w) => !inUse.includes(w));
+  return list[Math.floor(rng() * list.length)];
+}
+
 export function endings() { return LANGS[cfg.lang].endings; }
 
 export function wordCount() { return tiers.reduce((n, t) => n + t.length, 0); }

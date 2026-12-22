@@ -36,6 +36,11 @@ for (const code of LANG_ORDER) {
     }
   });
 
+  test(`${code}: there is something short to shout at a ghoul`, () => {
+    assert.ok(L.panic.length >= 8);
+    for (const p of L.panic) assert.ok(typeable(p) && p.length <= 12, `panic word ${JSON.stringify(p)}`);
+  });
+
   test(`${code}: final question has typeable answers with distinct first letters and known endings`, () => {
     const { answers } = L.question;
     assert.ok(L.question.prompt);

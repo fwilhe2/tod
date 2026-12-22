@@ -29,7 +29,7 @@ scene.add(camera); // the gun rides on the camera
 
 // the agent's shoulder lamp: lights the faces of whatever is coming and
 // sweeps a cold glint across the puddles
-const shoulderLamp = new THREE.SpotLight(0xe0e2f0, 32, 42, 0.5, 0.9, 1.4);
+const shoulderLamp = new THREE.SpotLight(0xe0e2f0, 0, 42, 0.5, 0.9, 1.4);
 shoulderLamp.position.set(0.45, 0.3, 0.1);
 shoulderLamp.target.position.set(-0.3, -1.3, -12);
 camera.add(shoulderLamp, shoulderLamp.target);
@@ -45,6 +45,7 @@ camera.layers.enable(NO_REFLECT_LAYER);
 gun.group.traverse((o) => { if (o.isMesh) o.layers.set(NO_REFLECT_LAYER); });
 const game = new Game(scene, camera, sfx, gun);
 game.world = world;
+game.lamp = shoulderLamp;
 if (new URLSearchParams(location.search).has('debug')) window.game = game;
 
 // glow pipeline: muzzle flashes, tracers, eyes, lamps, lightning all bloom,

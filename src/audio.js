@@ -235,6 +235,31 @@ export class Sfx {
     this.tone(t, 0.3, 'sine', 85, 30, 0.5);                // sub thump
   }
 
+  // right in your ear
+  snarl() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.tone(t, 0.9, 'sawtooth', 92, 58, 0.34, 0.3);
+    this.tone(t, 0.9, 'sawtooth', 97, 55, 0.28);
+    this.noise(t, 0.8, 'bandpass', 420, 0.45, 900, 0.2);
+    this.noise(t + 0.1, 0.5, 'lowpass', 260, 0.4, 120);
+  }
+
+  // elbows and fists; k: how close it is to letting go
+  shove(k = 0) {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.09, 'lowpass', 900 + k * 900, 0.5, 200, 0.15);
+    this.tone(t, 0.12, 'sine', 150 + k * 90, 55, 0.5);
+  }
+
+  bite() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.06, 'highpass', 1800, 0.4, 4000);
+    this.noise(t + 0.05, 0.3, 'bandpass', 700, 0.5, 180, 0.3);
+  }
+
   hurt() {
     if (!this.ctx) return;
     const t = this.now();
