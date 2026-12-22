@@ -358,7 +358,7 @@ export class Zombie {
     const { up } = this.corpse.frame.J;
     const apron = this.corpse.clothMaterial(0xc8c0b0, { wounds: { value: [[0.05, 1.15, 0.3, 0.11], [-0.1, 0.95, 0.3, 0.08], [0, 0, 0, 0], [0, 0, 0, 0]].map((w) => new THREE.Vector4(...w)) } });
     apron.userData.uniforms.stained.value = 1; // soaked, but whole
-    this.corpse.lay('apron', apron, (u, v) => [u * (v < 0.25 ? 0.1 + v * 0.32 : 0.18), up + 1.36 - v * 0.8], { across: 12, down: 26, lift: 0.014, rigid: true });
+    this.corpse.lay('apron', apron, (u, v) => [u * (v < 0.25 ? 0.1 + v * 0.4 : 0.2), up + 1.36 - v * 0.8], { across: 12, down: 26, lift: 0.022, apron: true });
     const steel = this.goldMaterial(0xc8ccd4);
     const cleaver = new THREE.Group();
     const handle = this.mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), this.plainMaterial(0x2a1a10, 0.7));
@@ -383,15 +383,16 @@ export class Zombie {
     const hat = new THREE.Group();
     const dome = this.mesh(new THREE.SphereGeometry(0.25, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), yellow);
     dome.scale.set(0.98, 0.9, 1.05);
-    const ridge = this.mesh(new THREE.CapsuleGeometry(0.03, 0.3, 4, 8), yellow);
-    ridge.rotation.x = Math.PI / 2;
-    ridge.position.y = 0.21;
+    const ridge = this.mesh(new THREE.TorusGeometry(0.235, 0.028, 8, 24, Math.PI), yellow);
+    ridge.rotation.y = Math.PI / 2;
+    ridge.scale.set(1.05, 0.93, 1);
     const brim = this.mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.02, 24), yellow);
     brim.scale.set(0.93, 1, 1.12);
     brim.position.z = 0.03;
     hat.add(dome, ridge, brim);
     hat.rotation.set(-0.12, 0, rand(-0.15, 0.15));
-    this.putOn(hat, 0.13);
+    this.putOn(hat, 0.108);
+    hat.scale.multiplyScalar(1.1);
   }
 
   buildPustules() {
