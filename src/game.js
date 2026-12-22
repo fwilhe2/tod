@@ -628,6 +628,8 @@ export class Game {
       return;
     }
 
+    if (e.key === 'Backspace') { e.preventDefault(); this.dropTarget(); return; }
+
     if (e.key.length !== 1 || e.repeat) return;
     const ch = e.key.toLowerCase();
     if (!TYPEABLE.test(ch)) return;
@@ -682,6 +684,18 @@ export class Game {
       this.registerMiss();
       z.drawLabel(true);
     }
+    this.updateHUD();
+  }
+
+  // think better of it: free the lock for something more urgent
+  dropTarget() {
+    const z = this.target;
+    if (!z || !['playing', 'intro', 'volley'].includes(this.state)) return;
+    this.target = null;
+    z.progress = 0;
+    z.drawLabel(false);
+    this.breakCombo();
+    this.sfx.tick();
     this.updateHUD();
   }
 
@@ -785,9 +799,13 @@ export class Game {
   registerMiss() {
     this.misses++;
     this.stage.misses++;
+    this.breakCombo();
+    this.sfx.miss();
+  }
+
+  breakCombo() {
     if (this.combo >= 10) this.shout(this.lang === 'de' ? 'COMBO WEG' : 'COMBO BREAKER', 'bad');
     this.combo = 0;
-    this.sfx.miss();
   }
 
   shout(text, kind = '', sub = '') { this.announcer.shout(text, kind, sub); }
@@ -962,8 +980,7 @@ export class Game {
     if (this.post) { this.post.hurt = 1; this.post.splat('hurt'); }
     this.hud.redflash.classList.add('on');
     setTimeout(() => this.hud.redflash.classList.remove('on'), 180);
-    if (this.combo >= 10) this.shout(this.lang === 'de' ? 'COMBO WEG' : 'COMBO BREAKER', 'bad');
-    this.combo = 0;
+    this.breakCombo();
     this.updateHUD();
     if (this.hp <= 0) this.gameOver();
   }

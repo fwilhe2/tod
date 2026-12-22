@@ -27,6 +27,7 @@ districts each**, and put down a giant at the end of every stage:
 - The first letter you type **locks on** to the nearest matching target; typos
   break your combo (and your accuracy grade). A tag turns red when its ghoul
   is close enough to hurt you.
+- Locked on to the wrong one? `Backspace` lets go, at the price of your combo.
 - Don't let them reach you — you have 5 hearts. A ghoul that lands a hit is
   knocked back and gets a fresh start on its word.
 - **Know your enemy:**

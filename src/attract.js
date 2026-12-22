@@ -95,7 +95,8 @@ export class Attract {
     this.drawRoster();
     $('howto-text').innerHTML = LANGS[s.lang].howto
       + '<br/><br/>' + Object.entries(PICKUPS).map(([, p]) => `<b style="color:${p.css}">&#9632;</b> ${p[s.lang]}`).join('<br/>')
-      + '<br/><br/><b>ESC</b> PAUSE &nbsp; <b>ENTER</b> CONTINUE';
+      + '<br/><br/><b>ESC</b> PAUSE &nbsp; <b>ENTER</b> CONTINUE &nbsp; <b>BACKSPACE</b> '
+      + (s.lang === 'de' ? 'ZIEL WECHSELN' : 'CHANGE TARGET');
   }
 
   drawSettings() {

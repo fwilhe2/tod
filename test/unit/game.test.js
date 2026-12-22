@@ -129,3 +129,29 @@ test('the Chancellor pays the same bounty and tally, then the ending rolls', () 
   press(g, 'Enter');
   assert.equal(g.state, 'results');
 });
+
+test('Backspace lets go of a target at the price of the combo', () => {
+  const g = newGame();
+  startPlaying(g);
+  const far = onlyGhoul(g, 'crypt');
+  const near = addGhoul(g, 'moan');
+  type(g, 'cry');
+  press(g, 'Backspace');
+  assert.equal(g.target, null);
+  assert.equal(far.progress, 0);
+  assert.equal(g.combo, 0);
+  assert.equal(g.misses, 0, 'changing your mind is not a typo');
+  type(g, 'moan');
+  assert.equal(near.state, 'dying');
+  type(g, 'crypt');
+  assert.equal(far.state, 'dying');
+});
+
+test('Backspace without a target changes nothing', () => {
+  const g = newGame();
+  startPlaying(g);
+  onlyGhoul(g, 'moan');
+  type(g, 'moan');
+  press(g, 'Backspace');
+  assert.equal(g.combo, 4);
+});
