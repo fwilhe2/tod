@@ -87,6 +87,7 @@ export class Game {
 
     this.zombies = [];   // ghouls, power-up canisters and boss projectiles
     this.target = null;
+    this.pending = [];   // things due shortly on the game's own clock {t, fn}
     this.effects = [];   // tracers, limbs, shells, rings, popups {obj, life, ttl, vel?}
     this.fx = new Fx(scene); // instanced blood, gibs, decals, sparks, smoke
     this.reticle = makeReticle();
@@ -173,6 +174,18 @@ export class Game {
     this.stateT = 0;
   }
 
+  // Run fn in a moment. Unlike setTimeout this stops while the game is paused
+  // and is forgotten when the field is cleared.
+  after(seconds, fn) { this.pending.push({ t: seconds, fn }); }
+
+  updatePending(dt) {
+    for (const p of this.pending) p.t -= dt;
+    const due = this.pending.filter((p) => p.t <= 0);
+    if (!due.length) return;
+    this.pending = this.pending.filter((p) => p.t > 0);
+    for (const p of due) p.fn();
+  }
+
   showScreen(name) {
     if (name) this.hideBanner();
     for (const k in this.screens) this.screens[k].classList.toggle('on', k === name);
@@ -196,6 +209,7 @@ export class Game {
     for (const z of this.zombies) z.dispose(this.scene);
     if (this.boss) { this.boss.dispose(this.scene); this.boss = null; }
     this.zombies = [];
+    this.pending = [];
     this.target = null;
   }
 
@@ -378,12 +392,11 @@ export class Game {
     this.endingKey = endingKey;
     this.setState('ending');
     const e = endings()[endingKey];
-    setTimeout(() => {
-      if (this.state !== 'ending') return;
+    this.after(1.4, () => {
       $('endingtitle').textContent = e.title;
       $('endingtext').textContent = e.text;
       this.showScreen('ending');
-    }, 1400);
+    });
   }
 
   // the stage boss is down: count up the bonuses, arcade style
@@ -562,6 +575,7 @@ export class Game {
     this.hp = MAX_HP;
     for (const z of this.zombies) z.dispose(this.scene);
     this.zombies = [];
+    this.pending = [];
     this.target = null;
     this.showScreen(null);
     this.sfx.coin();
@@ -838,9 +852,9 @@ export class Game {
       this.shout(`CHAIN x${n}`, 'good');
       if (n >= 3) this.announcer.say('multi kill', { lang: 'en' });
       // ripple outward, a beat apart, so a chain reads as a chain
-      caught.forEach((o, i) => setTimeout(() => {
+      caught.forEach((o, i) => this.after(0.09 + i * 0.09, () => {
         if (o.state !== 'dying' && !o.dead && this.zombies.includes(o)) this.killZombie(o, { blast: true, chain: n });
-      }, 90 + i * 90));
+      }));
     }
   }
 
@@ -866,11 +880,11 @@ export class Game {
         if (this.post) this.post.punch = 2;
         const wf = $('whiteflash'); wf.classList.remove('on'); void wf.offsetWidth; wf.classList.add('on');
         const all = this.ghouls().filter((o) => o.state !== 'dying');
-        all.forEach((o, i) => setTimeout(() => {
+        all.forEach((o, i) => this.after(0.06 + i * 0.11, () => {
           if (o.state === 'dying' || o.dead || !this.zombies.includes(o)) return;
           this.fx.spark(o.headWorldPos(new THREE.Vector3()), 20, 0xff8a20, 7);
           this.killZombie(o, { blast: true, chain: 1 });
-        }, 60 + i * 110));
+        }));
         break;
       }
       case 'freeze':
@@ -1135,6 +1149,8 @@ export class Game {
   update(dt, rawDt = dt) {
     this.stateT += dt;
     this.time += dt;
+
+    this.updatePending(rawDt);
 
     if (this.state === 'title') this.attract.update(rawDt);
     if (this.demo) {

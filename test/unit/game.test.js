@@ -1,7 +1,10 @@
 // Game rules, played through the real Game class (see helpers/game.js).
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, startPlaying, step, press, type, onlyGhoul, lastGhoul } from './helpers/game.js';
+import { newGame, startPlaying, step, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
+
+// the game may only use browser timers for cosmetics, never for rules
+mock.timers.enable({ apis: ['setTimeout'] });
 
 test('typing a word drops its ghoul and scores', () => {
   const g = newGame();
@@ -53,4 +56,39 @@ test('pausing on the way to the next district does not throw the player back', (
   assert.equal(g.stateT, stateT);
   step(g, 1 / 30);
   assert.ok(g.baseZ <= baseZ, `rail jumped from ${baseZ} to ${g.baseZ}`);
+});
+
+test('a chain of kills waits while the game is paused', () => {
+  const g = newGame();
+  startPlaying(g);
+  lastGhoul(g, 'crypt');
+  g.collectPickup({ type: 'bomb', headWorldPos: (v) => v.set(0, 1, -5), die() {} });
+  press(g, 'Escape');
+  mock.timers.tick(5000);
+  assert.equal(g.kills, 0, 'napalm burned through the pause screen');
+  press(g, 'Escape');
+  step(g, 1);
+  assert.equal(g.kills, 1);
+  assert.equal(g.state, 'advance', 'the wave never ended');
+});
+
+test('a bloater takes its neighbours along', () => {
+  const g = newGame();
+  startPlaying(g);
+  const bloater = onlyGhoul(g, 'gut');
+  bloater.kind = 'bloater';
+  addGhoul(g, 'moan');
+  type(g, 'gut');
+  assert.equal(g.kills, 1);
+  step(g, 0.5);
+  assert.equal(g.kills, 2);
+});
+
+test('delayed kills do not leak into the next run', () => {
+  const g = newGame();
+  startPlaying(g);
+  onlyGhoul(g, 'crypt');
+  g.collectPickup({ type: 'bomb', headWorldPos: (v) => v.set(0, 1, -5), die() {} });
+  g.backToTitle();
+  assert.deepEqual(g.pending, []);
 });
