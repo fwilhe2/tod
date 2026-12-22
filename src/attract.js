@@ -3,6 +3,7 @@
 // scores / how-to pages before the machine plays a demo by itself.
 import { LANGS, LANG_ORDER, THEME_ORDER, themeLabel, wordCount, configureWords } from './words.js';
 import { KINDS, PICKUPS } from './levels.js';
+import { tr, num, translatePage } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,22 +64,25 @@ export class Attract {
     this.freshScore = -1;
     this.storyChars = 0;
     this.slammed = false;
+    const onOff = (v) => (v ? this.tr('on') : this.tr('off'));
     this.rows = [
-      { key: 'speed', label: 'GAME SPEED', fmt: (v) => Math.round(v * 100) + '%',
+      { key: 'speed', label: 'setSpeed', fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
-      { key: 'horde', label: 'HORDE SIZE', fmt: (v) => Math.round(v * 100) + '%',
+      { key: 'horde', label: 'setHorde', fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
-      { key: 'lang', label: 'LANGUAGE', fmt: (v) => LANGS[v].name, step: (v, d) => cycle(LANG_ORDER, v, d) },
-      { key: 'theme', label: 'DICTIONARY', fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
-      { key: 'umlauts', label: 'UMLAUTS', fmt: (v) => (v ? 'ÄÖÜ' : 'AE OE UE'), step: (v) => !v, hide: () => this.game.settings.lang !== 'de' },
-      { key: 'crt', label: 'CRT FILTER', fmt: (v) => (v ? 'ON' : 'OFF'), step: (v) => !v },
-      { key: 'voice', label: 'ANNOUNCER', fmt: (v) => (v ? 'ON' : 'OFF'), step: (v) => !v },
+      { key: 'lang', label: 'setLang', fmt: (v) => LANGS[v].name, step: (v, d) => cycle(LANG_ORDER, v, d) },
+      { key: 'theme', label: 'setTheme', fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
+      { key: 'umlauts', label: 'setUmlauts', fmt: (v) => (v ? 'ÄÖÜ' : 'AE OE UE'), step: (v) => !v, hide: () => this.game.settings.lang !== 'de' },
+      { key: 'crt', label: 'setCrt', fmt: onOff, step: (v) => !v },
+      { key: 'voice', label: 'setVoice', fmt: onOff, step: (v) => !v },
     ];
     this.applySettings();
     this.drawRoster();
     this.drawScores();
     this.enter('boot');
   }
+
+  tr(key, ...args) { return tr(this.game.settings.lang, key, ...args); }
 
   visibleRows() { return this.rows.filter((r) => !r.hide?.()); }
 
@@ -89,14 +93,14 @@ export class Attract {
     this.game.post && (this.game.post.crt = s.crt ? 1 : 0);
     this.game.announcer.voiceOn = s.voice;
     this.game.announcer.lang = s.lang;
-    document.documentElement.lang = s.lang;
+    translatePage(s.lang);
+    this.drawCredits();
     try { localStorage.setItem('tod-settings', JSON.stringify(s)); } catch { /* private mode */ }
     this.drawSettings();
     this.drawRoster();
     $('howto-text').innerHTML = LANGS[s.lang].howto
       + '<br/><br/>' + Object.entries(PICKUPS).map(([, p]) => `<b style="color:${p.css}">&#9632;</b> ${p[s.lang]}`).join('<br/>')
-      + '<br/><br/><b>ESC</b> PAUSE &nbsp; <b>ENTER</b> CONTINUE &nbsp; <b>BACKSPACE</b> '
-      + (s.lang === 'de' ? 'ZIEL WECHSELN' : 'CHANGE TARGET');
+      + `<br/><br/><b>ESC</b> ${this.tr('keyPause')} &nbsp; <b>ENTER</b> ${this.tr('keyContinue')} &nbsp; <b>BACKSPACE</b> ${this.tr('keyDrop')}`;
   }
 
   drawSettings() {
@@ -105,7 +109,7 @@ export class Attract {
     this.sel = Math.min(this.sel, rows.length - 1);
     $('settings').innerHTML = rows.map((r, i) => `
       <div class="setrow${i === this.sel ? ' sel' : ''}">
-        <span class="marker">&#9654;</span><span class="setlabel">${r.label}</span><span
+        <span class="marker">&#9654;</span><span class="setlabel">${this.tr(r.label)}</span><span
         class="arrow" data-i="${i}" data-d="-1">&#9668;</span><span class="setval">${r.fmt(s[r.key])}</span><span
         class="arrow" data-i="${i}" data-d="1">&#9658;</span>
       </div>`).join('');
@@ -115,7 +119,7 @@ export class Attract {
         this.adjust(Number(el.dataset.d));
       });
     }
-    $('wordcount').textContent = `${wordCount()} WORDS LOADED`;
+    $('wordcount').textContent = this.tr('wordsLoaded', wordCount());
   }
 
   adjust(d) {
@@ -135,9 +139,9 @@ export class Attract {
   drawScores() {
     const list = loadScores();
     $('scores').innerHTML = list.map((e, i) => `
-      <tr class="${i === this.freshScore ? 'fresh' : ''}"><td>${String(i + 1).padStart(2, ' ')}${['ST', 'ND', 'RD'][i] ?? 'TH'}</td>
+      <tr class="${i === this.freshScore ? 'fresh' : ''}"><td>${this.tr('ordinal', i + 1)}</td>
       <td>${String(e.score).padStart(7, ' ')}</td><td>${e.name}</td></tr>`).join('');
-    $('hiscore').textContent = list[0].score.toLocaleString('en-US');
+    $('hiscore').textContent = num(this.game.settings.lang, list[0].score);
   }
 
   showPage(id) {
@@ -291,18 +295,20 @@ export class Attract {
     return true;
   }
 
+  drawCredits() { $('credits').textContent = this.tr('credit', this.credits); }
+
   insertCoin() {
     if (this.starting) return;
     this.starting = true;
     this.credits++;
-    $('credits').textContent = `CREDIT ${this.credits}`;
+    this.drawCredits();
     this.game.sfx.coin();
-    $('start-prompt').textContent = '1 PLAYER START';
+    $('start-prompt').textContent = this.tr('playerStart');
     setTimeout(() => {
       this.starting = false;
       this.credits = Math.max(0, this.credits - 1);
-      $('credits').textContent = `CREDIT ${this.credits}`;
-      $('start-prompt').textContent = 'PRESS ENTER';
+      this.drawCredits();
+      $('start-prompt').textContent = this.tr('pressEnter');
       this.game.startGame();
     }, 650);
   }

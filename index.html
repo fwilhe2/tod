@@ -236,7 +236,7 @@
     .setrow .setlabel { display: inline-block; width: 230px; text-align: right; margin-right: 16px; }
     .setrow .arrow { cursor: pointer; color: var(--amber); padding: 0 8px; }
     .setrow .setval { display: inline-block; width: 150px; color: #fff; }
-    #sethint { margin-top: 12px; font-size: 9px; color: #6a7488; letter-spacing: 2px; }
+    #sethint { white-space: pre; margin-top: 12px; font-size: 9px; color: #6a7488; letter-spacing: 2px; }
     #start-prompt { margin-top: 26px; font-size: 18px; color: var(--amber); animation: blink 1.1s steps(2) infinite; letter-spacing: 3px; }
     #wordcount { margin-top: 10px; font-size: 9px; color: #6a7488; letter-spacing: 2px; }
 
@@ -271,7 +271,7 @@
   <div id="whiteflash" class="fx"></div>
   <div id="scanlines" class="fx"></div>
   <div id="bezel" class="fx"></div>
-  <div id="demobadge">DEMO PLAY &mdash; PRESS ANY KEY</div>
+  <div id="demobadge" data-i18n="demo"></div>
 
   <div id="hud">
     <div id="p1">
@@ -279,7 +279,7 @@
       <div id="score">0</div>
       <div id="hearts"></div>
     </div>
-    <div id="hi">HI-SCORE<div id="hiscore">0</div><div id="wavelabel"></div></div>
+    <div id="hi"><span data-i18n="hiScore"></span><div id="hiscore">0</div><div id="wavelabel"></div></div>
     <div id="right">
       <div id="combo"></div>
       <div id="mult"></div>
@@ -307,39 +307,39 @@
       <div class="shine"></div>
       <div class="drip"><i style="left:6%;--h:46px;animation-delay:0s"></i><i style="left:30%;--h:30px;animation-delay:1.1s"></i><i style="left:58%;--h:58px;animation-delay:0.5s"></i><i style="left:86%;--h:22px;animation-delay:2s"></i></div>
     </div>
-    <div id="tagline">A KEYBOARD HORROR RAIL SHOOTER</div>
+    <div id="tagline" data-i18n="tagline"></div>
     <div id="panel">
       <div class="page" id="page-menu">
         <div id="settings"></div>
-        <div id="sethint">UP/DOWN SELECT &nbsp;&nbsp; LEFT/RIGHT CHANGE</div>
-        <div id="start-prompt">PRESS ENTER</div>
+        <div id="sethint" data-i18n="setHint"></div>
+        <div id="start-prompt" data-i18n="pressEnter"></div>
         <div id="wordcount"></div>
       </div>
       <div class="page" id="page-story"><div id="story-text"></div></div>
-      <div class="page" id="page-roster"><h3>KNOW YOUR ENEMY</h3><div id="roster"></div></div>
-      <div class="page" id="page-scores"><h3>TODAY'S BEST TYPISTS</h3><table id="scores"></table></div>
-      <div class="page" id="page-howto"><h3>HOW TO PLAY</h3><div id="howto-text"></div></div>
+      <div class="page" id="page-roster"><h3 data-i18n="rosterTitle"></h3><div id="roster"></div></div>
+      <div class="page" id="page-scores"><h3 data-i18n="scoresTitle"></h3><table id="scores"></table></div>
+      <div class="page" id="page-howto"><h3 data-i18n="howtoTitle"></h3><div id="howto-text"></div></div>
     </div>
     <div id="boot"></div>
     <div id="publisher"><div class="mark"><span>B</span></div><div class="name">BUREAU SOFT</div><div class="pres">PRESENTS</div></div>
   </div>
 
-  <div id="cabinet"><span id="credits">CREDIT 0</span><span class="copy">&copy;199X BUREAU SOFT &mdash; AN ORIGINAL FAN HOMAGE</span><span class="insert" id="insert">INSERT COIN</span></div>
+  <div id="cabinet"><span id="credits"></span><span class="copy">&copy;199X BUREAU SOFT &mdash; AN ORIGINAL FAN HOMAGE</span><span class="insert" id="insert" data-i18n="insertCoin"></span></div>
 
   <div id="pause" class="screen">
-    <h1>PAUSED</h1>
-    <div class="prompt">PRESS ESC TO RESUME</div>
+    <h1 data-i18n="paused"></h1>
+    <div class="prompt" data-i18n="resumeHint"></div>
   </div>
 
   <div id="gameover" class="screen">
-    <h1>YOU DIED</h1>
-    <p id="gameover-text">The city types on without you.</p>
+    <h1 data-i18n="youDied"></h1>
+    <p id="gameover-text" data-i18n="diedText"></p>
     <div class="count" id="countdown">9</div>
-    <div class="prompt">CONTINUE? INSERT COFFEE [ENTER]</div>
+    <div class="prompt" data-i18n="continueHint"></div>
   </div>
 
   <div id="tally" class="screen">
-    <h1>STAGE CLEAR</h1>
+    <h1 data-i18n="stageClear"></h1>
     <div class="stagename" id="tally-name"></div>
     <table id="tally-table"></table>
   </div>
@@ -347,28 +347,28 @@
   <div id="ending" class="screen">
     <h1 id="endingtitle"></h1>
     <p id="endingtext"></p>
-    <div class="prompt">PRESS ENTER</div>
+    <div class="prompt" data-i18n="pressEnter"></div>
   </div>
 
   <div id="results" class="screen">
-    <h1 style="font-size:56px">FIELD REPORT</h1>
+    <h1 style="font-size:56px" data-i18n="report"></h1>
     <div id="rank">A</div>
     <table>
-      <tr><td>SCORE</td><td id="r-score">0</td></tr>
-      <tr><td>ACCURACY</td><td id="r-acc">0%</td></tr>
-      <tr><td>MAX COMBO</td><td id="r-combo">0</td></tr>
-      <tr><td>WORDS PER MINUTE</td><td id="r-wpm">0</td></tr>
-      <tr><td>GHOULS DROPPED</td><td id="r-kills">0</td></tr>
-      <tr><td>COFFEE CONSUMED</td><td id="r-coffee">0 cups</td></tr>
+      <tr><td data-i18n="score"></td><td id="r-score">0</td></tr>
+      <tr><td data-i18n="accuracy"></td><td id="r-acc">0%</td></tr>
+      <tr><td data-i18n="maxCombo"></td><td id="r-combo">0</td></tr>
+      <tr><td data-i18n="wpm"></td><td id="r-wpm">0</td></tr>
+      <tr><td data-i18n="kills"></td><td id="r-kills">0</td></tr>
+      <tr><td data-i18n="coffee"></td><td id="r-coffee"></td></tr>
     </table>
-    <div class="prompt">PRESS ENTER</div>
+    <div class="prompt" data-i18n="pressEnter"></div>
   </div>
 
   <div id="initials" class="screen">
-    <h1>NEW HIGH SCORE!</h1>
+    <h1 data-i18n="newHighScore"></h1>
     <div class="sc" id="initials-score"></div>
     <div class="slots"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
-    <div class="prompt">TYPE YOUR INITIALS &mdash; ENTER TO SIGN</div>
+    <div class="prompt" data-i18n="initialsHint"></div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

@@ -3,6 +3,7 @@ import { Zombie } from './zombie.js';
 import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { pickWord, bossText, question, endings, TYPEABLE } from './words.js';
+import { tr, num } from './strings.js';
 import { STAGES, FIGHTS, KINDS, PICKUPS } from './levels.js';
 import { Attract, loadSettings, loadScores } from './attract.js';
 import { Announcer } from './announcer.js';
@@ -167,6 +168,7 @@ export class Game {
 
   get fight() { return FIGHTS[this.fightIdx]; }
   get lang() { return this.settings.lang; }
+  tr(key, ...args) { return tr(this.lang, key, ...args); }
   waveCount() { return Math.max(3, Math.round(this.fight.count * this.settings.horde)); }
   waveSimult() { return Math.max(1, Math.round(this.fight.simult * this.settings.horde)); }
   ghouls() { return this.zombies.filter((z) => !z.isFloater); }
@@ -268,10 +270,10 @@ export class Game {
     const st = STAGES[f.stage];
     this.hud.wavelabel.textContent = `${st.name[this.lang]} ${f.stage + 1}-${f.area + 1}`;
     if (f.area === 0) {
-      this.banner(st.name[this.lang], f.sub[this.lang], `STAGE ${f.stage + 1}`);
+      this.banner(st.name[this.lang], f.sub[this.lang], this.tr('stage', f.stage + 1));
       this.say(`Stage ${NUMBERS.en[f.stage]}`, `Level ${NUMBERS.de[f.stage]}`);
     } else {
-      this.banner(`AREA ${f.stage + 1}-${f.area + 1}`, f.sub[this.lang]);
+      this.banner(this.tr('area', f.stage + 1, f.area + 1), f.sub[this.lang]);
     }
     this.sfx.waveChime();
     this.setState('intro');
@@ -284,12 +286,12 @@ export class Game {
     const next = FIGHTS[this.fightIdx + 1];
     if (next?.type === 'boss') {
       const b = bossText(next.boss);
-      this.banner('WARNING!', `${b.name} &mdash; ${b.title}`, '', true);
+      this.banner(this.tr('warning'), `${b.name} &mdash; ${b.title}`, '', true);
       this.say('Warning! A huge monster is approaching.', 'Achtung! Ein riesiges Monster nähert sich.');
       this.sfx.bossRoar();
       this.setState('bossintro');
     } else {
-      this.banner('CLEAR!', this.lang === 'de' ? 'WEITER...' : 'ADVANCING...');
+      this.banner(this.tr('clear'), this.tr('advancing'));
       this.setState('advance');
       this.sfx.waveChime();
     }
@@ -347,7 +349,7 @@ export class Game {
     this.boss.setState('throw');
     this.setState('volley');
     this.volleyThrown = false;
-    this.shout(this.lang === 'de' ? 'ACHTUNG!' : 'INCOMING!', 'bad');
+    this.shout(this.tr('incoming'), 'bad');
   }
 
   spawnVolley() {
@@ -427,17 +429,16 @@ export class Game {
     this.hud.phrasebox.style.display = 'none';
     const s = this.stage;
     const acc = s.hits + s.misses > 0 ? s.hits / (s.hits + s.misses) : 1;
-    const de = this.lang === 'de';
     const rows = [
-      [de ? 'TREFFERQUOTE' : 'ACCURACY', `${(acc * 100).toFixed(1)}%`, Math.round(acc * acc * 20000)],
-      [de ? 'MAX. COMBO' : 'MAX COMBO', `${s.maxCombo}`, s.maxCombo * 60],
-      [de ? 'OHNE TREFFER' : 'NO DAMAGE', s.damage === 0 ? (de ? 'JA!' : 'YES!') : '—', s.damage === 0 ? 15000 : 0],
+      [this.tr('accuracy'), `${num(this.lang, acc * 100, 1)}%`, Math.round(acc * acc * 20000)],
+      [this.tr('maxCombo'), `${s.maxCombo}`, s.maxCombo * 60],
+      [this.tr('noDamage'), s.damage === 0 ? this.tr('yes') : '—', s.damage === 0 ? 15000 : 0],
     ];
     const total = rows.reduce((n, r) => n + r[2], 0);
     this.tally = { rows, total, shown: 0, counted: 0, t: 0, done: false };
-    $('tally-name').textContent = `STAGE ${this.fight.stage + 1} — ${STAGES[this.fight.stage].name[this.lang]}`;
-    $('tally-table').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2].toLocaleString('en-US')}</td></tr>`).join('')
-      + `<tr class="total"><td>BONUS</td><td></td><td id="tally-total">0</td></tr>`;
+    $('tally-name').textContent = `${this.tr('stage', this.fight.stage + 1)} — ${STAGES[this.fight.stage].name[this.lang]}`;
+    $('tally-table').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${num(this.lang, r[2])}</td></tr>`).join('')
+      + `<tr class="total"><td>${this.tr('bonus')}</td><td></td><td id="tally-total">0</td></tr>`;
     this.showScreen('tally');
     this.sfx.fanfare();
     this.say('Stage clear!', 'Level geschafft!');
@@ -458,7 +459,7 @@ export class Game {
       const add = Math.min(Math.max(150, Math.ceil(T.total / 60)), T.total - T.counted);
       T.counted += add;
       this.score += add;
-      $('tally-total').textContent = T.counted.toLocaleString('en-US');
+      $('tally-total').textContent = num(this.lang, T.counted);
       if (Math.floor(T.t * 30) % 2 === 0) this.sfx.tick();
       this.updateHUD();
       if (T.counted >= T.total) { T.done = true; T.doneT = T.t; }
@@ -484,12 +485,12 @@ export class Game {
     const acc = this.hits + this.misses > 0 ? (100 * this.hits) / (this.hits + this.misses) : 100;
     const minutes = Math.max(this.typeTime / 60, 0.01);
     const wpm = Math.round(this.hits / 5 / minutes);
-    $('r-score').textContent = this.score.toLocaleString('en-US');
-    $('r-acc').textContent = acc.toFixed(1) + '%';
+    $('r-score').textContent = num(this.lang, this.score);
+    $('r-acc').textContent = num(this.lang, acc, 1) + '%';
     $('r-combo').textContent = this.maxCombo;
     $('r-wpm').textContent = wpm;
     $('r-kills').textContent = this.kills;
-    $('r-coffee').textContent = `${this.coffees} cup${this.coffees === 1 ? '' : 's'}`;
+    $('r-coffee').textContent = this.tr('cups', this.coffees);
     let rank = 'D';
     if (acc >= 97 && this.coffees === 0 && wpm >= 45) rank = 'S';
     else if (acc >= 93 && this.coffees <= 1) rank = 'A';
@@ -505,7 +506,7 @@ export class Game {
     if (!this.demo && this.attract.qualifies(this.score)) {
       this.initials = '';
       this.drawInitials();
-      $('initials-score').textContent = this.score.toLocaleString('en-US');
+      $('initials-score').textContent = num(this.lang, this.score);
       this.showScreen('initials');
       this.setState('initials');
       this.say('New high score! Enter your initials.', 'Neuer Highscore! Gib deine Initialen ein.');
@@ -771,11 +772,11 @@ export class Game {
       if (this.hp < MAX_HP) {
         this.hp++;
         this.heartEls[this.hp - 1]?.classList.add('pop');
-        this.shout('EXTRA LIFE!', 'good');
+        this.shout(this.tr('extraLife'), 'good');
         this.say('Extra life!', 'Extraleben!');
       } else {
         this.score += 5000;
-        this.shout('+5000', 'good', this.lang === 'de' ? 'VOLLE GESUNDHEIT' : 'FULL HEALTH BONUS');
+        this.shout('+5000', 'good', this.tr('fullHealth'));
       }
       this.sfx.extraLife();
     }
@@ -826,7 +827,7 @@ export class Game {
   }
 
   breakCombo() {
-    if (this.combo >= 10) this.shout(this.lang === 'de' ? 'COMBO WEG' : 'COMBO BREAKER', 'bad');
+    if (this.combo >= 10) this.shout(this.tr('comboBreaker'), 'bad');
     this.combo = 0;
   }
 
@@ -913,15 +914,14 @@ export class Game {
     this.spawnRing(at, PICKUPS[p.type].color);
     this.fx.spark(at, 24, PICKUPS[p.type].color, 6);
     this.fx.impactLight(at, 1.5);
-    const de = this.lang === 'de';
     switch (p.type) {
       case 'medkit':
         this.hp = Math.min(MAX_HP, this.hp + 1);
         this.sfx.heart();
-        this.shout('+1 ♥', 'good', 'MEDKIT');
+        this.shout('+1 ♥', 'good', this.tr('medkit'));
         break;
       case 'bomb': {
-        this.shout('NAPALM!', '', de ? 'ALLES BRENNT' : 'EVERYTHING BURNS');
+        this.shout('NAPALM!', '', this.tr('napalmSub'));
         this.announcer.say('napalm', { lang: 'en' });
         this.sfx.explosion(1.6);
         this.shakeT = 0.6;
@@ -938,12 +938,12 @@ export class Game {
       case 'freeze':
         this.freezeT = 7;
         this.sfx.freeze();
-        this.shout(de ? 'FROST!' : 'FREEZE!', 'cool');
+        this.shout(this.tr('freeze'), 'cool');
         this.announcer.say('freeze', { lang: 'en' });
         break;
       case 'double':
         this.doubleT = 15;
-        this.shout(de ? 'DOPPELTE PUNKTE' : 'DOUBLE SCORE', 'cool');
+        this.shout(this.tr('doubleScore'), 'cool');
         this.announcer.say('double score', { lang: 'en' });
         break;
     }
@@ -1522,9 +1522,9 @@ export class Game {
   updateHUD() {
     if (this.post) this.post.lowHP = this.hp <= 1 ? 1 : this.hp === 2 ? 0.45 : 0;
     this.heartEls.forEach((h, i) => h.classList.toggle('empty', i >= this.hp));
-    this.hud.score.textContent = this.score.toLocaleString('en-US');
+    this.hud.score.textContent = num(this.lang, this.score);
     const hi = Math.max(this.score, this.hiScore ?? 0);
-    $('hiscore').textContent = hi.toLocaleString('en-US');
+    $('hiscore').textContent = num(this.lang, hi);
     const m = this.multiplier();
     this.hud.combo.textContent = this.combo >= 5 ? `${this.combo} COMBO` : '';
     this.hud.combo.classList.toggle('hot', this.combo >= 50);
@@ -1534,8 +1534,8 @@ export class Game {
 
   updatePowers() {
     const parts = [];
-    if (this.freezeT > 0) parts.push(`<div class="pw" style="color:#80e0ff">FREEZE ${this.freezeT.toFixed(1)}</div>`);
-    if (this.doubleT > 0) parts.push(`<div class="pw" style="color:#d090ff">x2 SCORE ${this.doubleT.toFixed(1)}</div>`);
+    if (this.freezeT > 0) parts.push(`<div class="pw" style="color:#80e0ff">${this.tr('hudFreeze')} ${this.freezeT.toFixed(1)}</div>`);
+    if (this.doubleT > 0) parts.push(`<div class="pw" style="color:#d090ff">${this.tr('hudDouble')} ${this.doubleT.toFixed(1)}</div>`);
     const html = parts.join('');
     if (html !== this.powersHTML) {
       this.powersHTML = html;
