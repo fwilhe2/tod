@@ -202,6 +202,7 @@ export class Zombie {
     this.wl.backwards = this.kind === 'riot';
     this.shownT = 0;
     this.recall = 0; // seconds a ghost's word is back for
+    this.held = 0;   // seconds for which it is kept at bay
     this.label = this.wl.sprite;
     this.slot = labelSlot++ % LABEL_HEIGHTS.length;
     this.label.position.set(0, this.labelHeight(), 0);
@@ -810,8 +811,6 @@ export class Zombie {
   knockback(push = 1) {
     this.setState('knock');
     this.shoved = push;
-    this.progress = 0;
-    this.drawLabel(false);
   }
 
   // carried along by what it stands on: the feet come, too
@@ -824,6 +823,7 @@ export class Zombie {
   // footfall, 'thud' on a heavier one, 'bang', 'burst' and 'smash' for what it
   // does to doors and windows, 'scream' and 'wave' for a scream
   update(dt, camPos, slow = 1) {
+    this.held = Math.max(0, this.held - dt);
     // frozen ghouls move through syrup, but their deaths don't
     if (this.state !== 'dying') dt *= slow;
     this.t += dt;
@@ -852,11 +852,13 @@ export class Zombie {
       this.wl.draw(this.progress, !!this.targeted);
     }
 
-    // a ghost shows its word once, then again for a moment when you get it wrong
+    // a ghost shows its word every now and then, when you start on it, and for a
+    // moment when you get it wrong
     if (this.thin) {
       this.recall = Math.max(0, this.recall - dt);
-      const seen = 1.6 + this.word.length * 0.16;
-      const fade = this.recall > 0 ? 0 : Math.round(smooth(seen, seen + 1.6, this.shownT += dt) * 16) / 16;
+      const seen = 1.6 + this.word.length * 0.16, gone = seen + 3.4;
+      this.shownT = (this.shownT + dt) % (gone + 0.6);
+      const fade = this.recall > 0 ? 0 : Math.round((smooth(seen, seen + 1.6, this.shownT) - smooth(gone, gone + 0.6, this.shownT)) * 16) / 16;
       if (fade !== this.wl.fade) { this.wl.fade = fade; this.wl.draw(this.progress, !!this.targeted); }
     }
 
@@ -950,23 +952,25 @@ export class Zombie {
         break;
       }
       case 'walk': {
-        const crawl = this.crawl ? 0.92 : 1.04;
-        this.pace += (this.speed * crawl - this.pace) * (1 - Math.exp(-dt * 3)); // nobody starts at full speed
+        const reach = this.crawl ? 2.3 : this.kind === 'brute' ? 3.2 : this.kind === 'runner' ? 2.9 : 2.7;
+        let want = this.speed * (this.crawl ? 0.92 : 1.04);
+        if (this.held > 0) want = dist < reach + 0.4 ? 0 : want * 0.4; // walking into a hail of bullets
+        if (this.prey?.held > 0) want = Math.min(want, this.prey.pace * 0.95);
+        this.pace += (want - this.pace) * (1 - Math.exp(-dt * 3)); // nobody starts at full speed
         forward(this.pace * (this.thin ? 1 : this.motion.surge(dt)));
         if (dist < this.screams[0]) { this.screams.shift(); this.setState('scream'); event = 'scream'; }
         // drift toward the middle of the street, plus a drunken sideways stagger
         g.position.x += (camPos.x - g.position.x) * 0.06 * dt;
         if (!this.crawl) g.position.x += Math.sin(this.t * 0.6 + this.seed) * (this.kind === 'runner' ? 0.45 : 0.22) * dt;
-        if (this.prey) { if (dist < 1.5) { event = 'catch'; this.setState('attack'); } break; }
-        const reach = this.crawl ? 2.3 : this.kind === 'brute' ? 3.2 : this.kind === 'runner' ? 2.9 : 2.7;
+        if (this.prey) { if (dist < 1.5 && !(this.prey.held > 0)) { event = 'catch'; this.setState('attack'); } break; }
         // without arms it has to get close enough to bite
-        if (dist < (this.armless ? reach * 0.62 : reach)) this.setState('attack');
+        if (this.held <= 0 && dist < (this.armless ? reach * 0.62 : reach)) this.setState('attack');
         break;
       }
       case 'scream': {
         this.pace = 0;
         if (Math.floor(p / 0.8) !== Math.floor((p - dt) / 0.8)) event = 'wave';
-        if (p > 8) this.setState('walk');
+        if (p > 5) this.setState('walk');
         break;
       }
       case 'trip': {
@@ -982,6 +986,7 @@ export class Zombie {
         break;
       }
       case 'attack': {
+        if (this.held > 0 && !this.isBoss) { this.setState('walk'); break; } // thinks better of it
         const q = p / (this.kind === 'brute' ? 1.35 : 1);
         if (!this.isBoss) forward(1.1 * smooth(0.25, 0.45, q)); // falls towards you
         if (q >= 0.55) { this.pace = 0; if (dist < 6 || this.isBoss) event = 'strike'; else this.setState('walk'); }

@@ -32,6 +32,9 @@ districts each**, and put down a giant at the end of every stage:
 - Locked on to the wrong one? `Backspace` lets go, at the price of your combo.
 - Don't let them reach you — you have 5 hearts. A ghoul that does **grabs hold of
   you**: type the panic word before it bites, and shove it off.
+- **A word you have started is yours.** As long as your letters land, its ghoul does
+  not get to you, and whatever interrupts you, you go on where you left off. The word
+  you are typing is never covered by another.
 - **Wounds matter.** Shoot a leg off and it comes on crawling. Without arms it can
   only bite.
 - **They come from everywhere:** up the street, out of the canal, through doors and
@@ -44,7 +47,7 @@ districts each**, and put down a giant at the end of every stage:
     with it (chain kills score big). Let it reach you and it bursts in your face.
   - **Brute** — a hard-hatted giant with long words that hits for two hearts.
   - **Screamer** — as long as she screams, everybody's words are scrambled.
-  - **Ghost** — its word fades away. Remember it.
+  - **Ghost** — its word fades away and takes a while to come back. Remember it.
   - **Riot cop** — his word runs backwards, and his shield stops bullets.
   - **Barista** — amber eyes, still carrying the cup; drop it for a heart.
 - **Survivors** run through the horde with something right behind them. Type their

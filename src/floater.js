@@ -137,8 +137,9 @@ export class Floater extends Typeable {
       }
       this.from = opts.from.clone();
       this.to = opts.to.clone();
-      this.flight = opts.time;
+      this.time = opts.time;
       this.delay = opts.delay ?? 0; // volleys leave the hand one at a time
+      this.air = 0;
       this.arc = rand(2.5, 4);
       this.side = rand(-2, 2);
       this.group.position.copy(this.from);
@@ -181,11 +182,13 @@ export class Floater extends Typeable {
       this.glow.material.opacity = 0.4 + Math.sin(this.t * 6) * 0.15;
       // blink out of existence when time's nearly up
       if (this.stateT > this.ttl - 2.5) this.body.visible = this.icon.visible = Math.sin(this.t * 30) > -0.3;
-      if (this.stateT > this.ttl) { this.die(); ev = 'expire'; }
+      if (this.held > 0) { this.held -= dt; this.stateT = Math.min(this.stateT, this.ttl - 0.5); } // it can wait
+      if (this.stateT > this.ttl) this.die();
     } else {
       if (this.stateT < this.delay) return null;
       if (!this.group.visible) { this.group.visible = true; ev = 'launch'; }
-      const p = Math.min(1, (this.stateT - this.delay) / this.flight);
+      this.air = this.flight(this.air, dt, this.time);
+      const p = Math.min(1, this.air / this.time);
       // a lazy, then accelerating, arc straight for your face
       const e = p * p * (1.6 - 0.6 * p);
       this.group.position.lerpVectors(this.from, this.to, e);

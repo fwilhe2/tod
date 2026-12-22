@@ -22,6 +22,7 @@ import { Sign } from './signs.js';
 const ADVANCE_DIST = 26;
 const RAIL_END = -330; // the street is 440 long, keep some of it ahead
 const MAX_HP = 5;
+const HOLD = 1.5; // seconds that a letter keeps its target at bay
 const MOST_AT_ONCE = 14;
 const EXTRA_LIFE_EVERY = 30000;
 const LAMP_FAR = new THREE.Vector3(-0.3, -1.3, -12), LAMP_NEAR = new THREE.Vector3(0, -0.02, -0.6);
@@ -418,10 +419,15 @@ export class Game {
     this.phrase = list[Math.floor(this.dice('phrase', this.usedPhrases.length)() * list.length)];
     this.usedPhrases.push(this.phrase);
     this.phraseProgress = 0;
-    this.phraseTimeMax = (5 + this.phrase.length * 0.33) / this.speed;
-    this.phraseTimer = this.phraseTimeMax;
+    this.setPhraseTimer();
     this.hud.phrasebox.style.display = 'block';
     this.drawPhrase();
+  }
+
+  // time for what there is left to type
+  setPhraseTimer() {
+    this.phraseTimeMax = (5 + (this.phrase.length - this.phraseProgress) * 0.33) / this.speed;
+    this.phraseTimer = this.phraseTimeMax;
   }
 
   drawPhrase() {
@@ -800,7 +806,7 @@ export class Game {
   typeCombat(ch) {
     if (this.grapple) { this.grapple.type(ch); this.updateHUD(); return; }
     let z = this.target;
-    if (z && (z.state === 'dying' || z.dead)) { z = null; this.target = null; }
+    if (z && (z.state === 'dying' || z.dead)) { this.letGo(z); z = null; }
     if (!z) {
       // lock nearest target whose word starts with the typed letter
       let best = null, bestD = Infinity;
@@ -810,14 +816,16 @@ export class Game {
         const d = c.group.position.distanceTo(this.camera.position);
         if (d < bestD) { bestD = d; best = c; }
       }
+      if (this.leftover(ch, !best)) return;
       if (!best) { this.registerMiss(); return; }
       this.target = best;
       z = best;
-      z.progress = 0;
       z.missed = false;
+      z.recall = 1 + z.word.length * 0.22; // a ghost has to show itself
     }
     if (z.word[z.progress] === ch) {
       z.progress++;
+      z.held = HOLD; // as long as you keep typing, it does not get to you
       this.keys.hit(ch);
       if (z.isSurvivor) this.countLetter(ch); // hold your fire
       else this.registerHit(z, ch);
@@ -825,12 +833,32 @@ export class Game {
       if (z.progress >= z.word.length) this.killZombie(z);
     } else {
       z.missed = true;
-      z.recall = 0.8; // a ghost lets you look again
+      z.recall = Math.max(z.recall ?? 0, 0.8); // a ghost lets you look again
       this.keys.miss(z.word[z.progress]);
       this.registerMiss();
       z.drawLabel(true);
     }
     this.updateHUD();
+  }
+
+  // The target is gone, and not because of you. Your fingers are still on its
+  // word.
+  letGo(z) {
+    if (this.target !== z) return;
+    this.target = null;
+    const word = z.word.slice(z.progress);
+    if (z.progress > 0 && word) this.rest = { word, since: this.time, until: this.time + 1.2 };
+  }
+
+  // Was this letter on its way when its word disappeared? Then it is no typo.
+  // lost: there is nothing else it could be for
+  leftover(ch, lost) {
+    const { rest } = this;
+    if (!rest || this.time > rest.until) { this.rest = null; return false; }
+    if (ch !== rest.word[0]) return lost;
+    if (!lost && this.time - rest.since > 0.45) return false; // enough time to look for the next one
+    rest.word = rest.word.slice(1);
+    return true;
   }
 
   // think better of it: free the lock for something more urgent
@@ -852,7 +880,7 @@ export class Game {
       this.registerHit(this.boss, ch);
       this.drawPhrase();
       if (this.phraseProgress >= this.phrase.length) this.damageBoss();
-    } else {
+    } else if (!this.leftover(ch, true)) {
       this.keys.miss(this.phrase[this.phraseProgress]);
       this.registerMiss();
     }
@@ -978,7 +1006,7 @@ export class Game {
   killZombie(z, opts = {}) {
     if (z.state === 'dying') return;
     if (this.grapple?.z === z) this.grapple.end(0);
-    if (this.target === z) this.target = null;
+    this.letGo(z);
     if (z.isSign) { this.leaveJunction(z.place); return; }
     if (z.isPickup) { this.collectPickup(z); return; }
     if (z.isSurvivor) { this.rescue(z); return; }
@@ -1048,7 +1076,7 @@ export class Game {
   lose(z) {
     this.stage.lost++;
     this.turned++;
-    if (this.target === z) this.target = null;
+    this.letGo(z);
     const at = z.headWorldPos(new THREE.Vector3());
     this.effects.gore(at, 26, 0.9);
     this.effects.bloodPool(z.group.position);
@@ -1453,7 +1481,7 @@ export class Game {
       case 'junction':
         this.updateZombies(dt);
         if (this.stateT > 2.4) this.hideBanner(); // the signs say the rest
-        if (this.stateT > (this.target ? 16 : 8)) this.leaveJunction();
+        if (this.stateT > (this.target ? 16 : 8) && !(this.target?.held > 0)) this.leaveJunction();
         break;
       case 'advance': {
         this.baseZ = this.advanceFrom - Math.min(this.stateT / 3.2, 1) * ADVANCE_DIST;
@@ -1493,7 +1521,7 @@ export class Game {
           if (this.boss.state === 'attack' && this.boss.stateT > 0.55) {
             this.boss.setState('idle');
             this.damagePlayer();
-            if (this.hp > 0) this.nextPhrase();
+            if (this.hp > 0) this.setPhraseTimer(); // go on where you were
           }
         }
         break;
@@ -1697,7 +1725,6 @@ export class Game {
       }
       if (ev === 'strike') {
         const live = !harmless && ['playing', 'intro', 'advance', 'volley'].includes(this.state);
-        if (this.target === z) this.target = null;
         if (z.isProjectile) {
           if (live) {
             this.damagePlayer(z.damage);
@@ -1717,6 +1744,7 @@ export class Game {
           }
         }
       }
+      if (z.state === 'dying') this.letGo(z);
       if (z.dead) {
         z.dispose(this.scene);
         const j = this.zombies.indexOf(z);

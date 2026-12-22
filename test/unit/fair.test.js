@@ -1,9 +1,12 @@
-// The deal with the player: every word can be read.
+// The deal with the player: every word can be read, and a word that was
+// started can be finished.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { FIGHTS } from '../../src/levels.js';
 import { newGame, startPlaying, step, type, addGhoul } from './helpers/game.js';
 import { seededRandom } from '../../src/rng.js';
+const { Floater } = await import('../../src/floater.js');
 const { placeLabels } = await import('../../src/label.js');
 
 mock.timers.enable({ apis: ['setTimeout'] });
@@ -26,6 +29,12 @@ function put(g, word, x, dist, more = {}) {
   z.group.position.set(x, 0, g.baseZ - dist);
   z.baseLabelW = z.wl.baseW;
   return Object.assign(z, more);
+}
+
+// wait for something to happen, but not forever
+function until(g, happened, limit = 15) {
+  for (let t = 0; t < limit; t += 1 / 30) { if (happened()) return; step(g, 1 / 30); }
+  assert.fail(`never happened: ${happened}`);
 }
 
 // where the pill with the word is on the screen: -1 .. 1 from edge to edge
@@ -108,4 +117,173 @@ test('words keep out of whatever the HUD shows', () => {
   const is = pill(g, z), box = { left: -0.4 / g.camera.aspect, right: 0.4 / g.camera.aspect, top: (was.top + was.bottom) / 2 + 0.15, bottom: (was.top + was.bottom) / 2 - 0.15 };
   assert.ok(!overlap(is, box), JSON.stringify([was, is]));
   assert.ok(onScreen(is));
+});
+
+test('as long as your letters land, it does not get to you', () => {
+  for (const [kind, dist] of [['walker', 3.2], ['runner', 4], ['crawler', 3], ['brute', 4]]) {
+    const g = quiet(), hp = g.hp;
+    const z = put(g, LONG, 0, dist, { kind, speed: 2, crawl: kind === 'crawler' });
+    for (const ch of LONG) { type(g, ch); step(g, 0.9); } // one letter in 0.9 s is not fast
+    assert.equal(z.state, 'dying', kind);
+    assert.equal(g.hp, hp, kind);
+    assert.equal(g.misses, 0, kind);
+  }
+});
+
+test('it lunges for you, but the first letter still counts', () => {
+  const g = quiet(), hp = g.hp;
+  const z = put(g, 'crypt', 0, 3, { speed: 1 });
+  until(g, () => z.state === 'attack');
+  type(g, 'c');
+  step(g, 0.9);
+  assert.equal(g.grapple, null);
+  type(g, 'rypt');
+  assert.equal(z.state, 'dying');
+  assert.equal(g.hp, hp);
+});
+
+test('stop typing and it does get to you, but you can go on where you were', () => {
+  const g = quiet();
+  const z = put(g, 'graveyard', 0, 3.5, { speed: 1.5 });
+  z.corpse.sever('elbow0'); // nothing to grab you with: it bites
+  z.corpse.sever('elbow1');
+  type(g, 'grave');
+  const hp = g.hp;
+  until(g, () => g.hp < hp);
+  assert.equal(g.hp, hp - 1);
+  assert.equal(g.target, z);
+  assert.equal(z.progress, 5);
+  type(g, 'yard');
+  assert.equal(z.state, 'dying');
+});
+
+test('grabbed in the middle of a word: shake it off, then finish the word', () => {
+  const g = quiet();
+  const near = put(g, 'moan', 0.4, 3.4, { speed: 2 }), far = put(g, 'graveyard', -1, 12, { speed: 0.4 });
+  type(g, 'grave');
+  until(g, () => g.grapple);
+  assert.equal(g.grapple.z, near);
+  const { misses, combo } = g;
+  type(g, g.grapple.word[0] === 'y' ? 'a' : 'y'); // your fingers were quicker than your eyes
+  assert.equal(g.misses, misses);
+  assert.equal(g.combo, combo);
+  type(g, g.grapple.word);
+  assert.equal(g.grapple, null);
+  assert.equal(g.target, far);
+  assert.equal(far.progress, 5);
+  type(g, 'yard');
+  assert.equal(far.state, 'dying');
+});
+
+test('what grabs you keeps the word you had started on it', () => {
+  const g = quiet();
+  const z = put(g, 'graveyard', 0, 3.4, { speed: 2, shedQueue: [] });
+  type(g, 'gra');
+  until(g, () => g.grapple);
+  type(g, g.grapple.word);
+  assert.equal(z.word, 'graveyard');
+  assert.equal(z.progress, 3);
+  type(g, 'veyard');
+  assert.equal(z.state, 'dying');
+});
+
+test('something else kills what you are typing at: the letters on their way are no typos', () => {
+  const g = quiet();
+  const z = put(g, 'graveyard', 0, 9), other = put(g, 'crypt', 3, 12);
+  type(g, 'grav');
+  const { combo, misses } = g;
+  g.killZombie(z, { blast: true, chain: 1 });
+  type(g, 'eya');
+  assert.equal(g.misses, misses);
+  assert.equal(g.combo, combo);
+  type(g, 'c'); // and there you are again
+  assert.equal(g.target, other);
+  type(g, 'rypt');
+  assert.equal(other.state, 'dying');
+  step(g, 2);
+  type(g, 'e');
+  assert.equal(g.misses, misses + 1, 'two seconds later it is one');
+});
+
+test('neither cleavers nor canisters run away with a word you have started', () => {
+  const g = quiet(), hp = g.hp;
+  const at = (x, y, z) => new THREE.Vector3(x, y, g.baseZ + z);
+  const cleaver = new Floater('graveyard', 'projectile', { prop: 'cleaver', from: at(0, 3, -14), to: at(0, 1.5, -0.6), time: 2 });
+  const can = new Floater('shrouds', 'pickup', { type: 'freeze', z: g.baseZ - 14 });
+  can.stateT = can.ttl - 1;
+  for (const f of [cleaver, can]) { g.scene.add(f.group); g.zombies.push(f); }
+  type(g, 's');
+  for (const ch of 'hrouds') { step(g, 0.8); cleaver.air = 0; type(g, ch); }
+  assert.ok(g.freezeT > 0);
+  g.freezeT = 0;
+  for (const ch of 'graveyard') { type(g, ch); step(g, 0.8); }
+  assert.equal(cleaver.state, 'dying');
+  assert.equal(g.hp, hp);
+});
+
+test('the hunter waits until you have called the survivor', () => {
+  const g = quiet();
+  g.spawned = 0;
+  g.spawnSurvivor();
+  const [s, hunter] = g.zombies;
+  s.wl.setWord(s.word = LONG);
+  until(g, () => hunter.group.position.distanceTo(s.group.position) < 2.2);
+  for (const ch of LONG.slice(0, 8)) { type(g, ch); step(g, 0.5); }
+  assert.ok(s.isSurvivor, 'still running');
+  assert.equal(g.stage.lost, 0);
+});
+
+test('a boss who strikes in the middle of a sentence does not take it back', () => {
+  const g = newGame();
+  g.startGame();
+  g.fightIdx = FIGHTS.findIndex((f) => f.boss === 'chef');
+  g.startBoss();
+  const { phrase, hp } = g;
+  type(g, phrase.slice(0, 6));
+  g.phraseTimer = 0.01;
+  until(g, () => g.hp < hp, 3);
+  assert.equal(g.hp, hp - 1);
+  step(g, 0.1);
+  assert.equal(g.phrase, phrase);
+  assert.equal(g.phraseProgress, 6);
+  assert.ok(g.phraseTimer > 4);
+  type(g, phrase.slice(6));
+  assert.equal(g.bossHP, g.bossMaxHP - 1);
+});
+
+test('a ghost\'s word comes back by itself, and once started you see what is next', () => {
+  const g = quiet();
+  const z = addGhoul(g, 'graveyard');
+  z.thin = z.thin || []; z.group.position.z = g.baseZ - 20; z.speed = 0;
+  const seen = (targeted = false) => z.wl.glyphs(z.progress, targeted).filter((l) => l.alpha > 0.5).length;
+  let gone = 0, longest = 0;
+  for (let i = 0; i < 300; i++) { step(g, 0.1); gone = seen() < 9 ? gone + 0.1 : 0; longest = Math.max(longest, gone); }
+  assert.ok(longest > 1, 'it does fade');
+  assert.ok(longest < 4.5, `gone for ${longest.toFixed(1)} s`);
+  until(g, () => seen() === 1);
+  type(g, 'g');
+  step(g, 0.1);
+  assert.equal(seen(true), 9, 'started: there it is');
+  step(g, 1.2);
+  z.held = 0;
+  step(g, 8);
+  for (let n = 1; n < 9; n++) {
+    assert.ok(z.wl.glyphs(z.progress, true).slice(n, n + 2).every((l) => l.alpha === 1), `the letters after "${'graveyard'.slice(0, n)}"`);
+    type(g, 'graveyard'[n]);
+  }
+  assert.equal(z.state, 'dying');
+});
+
+test('a junction waits for whoever is reading out a sign', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.fightIdx = FIGHTS.findIndex((f) => f.boss) - 2;
+  g.startJunction(['theatre', 'crypt']);
+  assert.equal(g.state, 'junction');
+  step(g, 3);
+  const sign = g.zombies.find((z) => z.isSign);
+  for (const ch of sign.word.slice(0, -1)) { type(g, ch); g.stateT = Math.max(g.stateT, 15.9); step(g, 0.8); }
+  assert.equal(g.state, 'junction');
+  type(g, sign.word.at(-1));
+  assert.equal(g.state, 'advance');
 });

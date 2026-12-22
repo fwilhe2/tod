@@ -79,7 +79,7 @@ class Ram extends Typeable {
   update(dt, camPos, slow = 1) {
     this.stateT += dt;
     if (this.state === 'dying') { this.dead = this.stateT > 0.25; return null; }
-    this.way = Math.max(0, this.way + (dt * slow) / this.time - this.shove * dt);
+    this.way = Math.max(0, this.flight(this.way, dt * slow, 1, 1 / this.time) - this.shove * dt);
     this.shove *= Math.exp(-dt * 3);
     this.act.charge = this.way ** 1.5;
     this.act.bow(this.group.position);
@@ -294,7 +294,7 @@ class Creeper extends Typeable {
     if (this.delay > 0) { this.delay -= dt; return null; }
     let event = null;
     if (!this.group.visible) { this.group.visible = true; event = 'launch'; this.age = 0; }
-    this.age += dt * slow;
+    this.age = this.flight(this.age, dt * slow, this.time);
     const p = Math.min(1, this.age / this.time), e = p * (0.55 + 0.45 * p);
     this.heat += ((1 - 0.6 * (this.progress / this.word.length)) - this.heat) * (1 - Math.exp(-dt * 6));
     this.fire.update(this.t, this.heat);

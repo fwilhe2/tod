@@ -10,7 +10,8 @@ export class Grapple {
   constructor(game, z) {
     this.game = game;
     this.z = z;
-    this.ownWord = z.word; // it gets this one back
+    this.own = { word: z.word, progress: z.progress }; // it gets this one back
+    this.before = game.target; // what you were typing at, to be continued
     this.word = panicWord(game.wordsInUse());
     this.limit = (1.3 + this.word.length * 0.28) / game.speed;
     this.left = this.limit;
@@ -49,6 +50,7 @@ export class Grapple {
   type(ch) {
     const { game, z } = this;
     if (ch !== this.word[z.progress]) {
+      if (this.t < 0.7 && this.before) return; // your fingers are still on the other word
       game.keys.miss(this.word[z.progress]);
       game.registerMiss();
       return;
@@ -82,13 +84,16 @@ export class Grapple {
 
   end(push) {
     const { game, z } = this;
+    const { before, own } = this;
     game.grapple = null;
-    if (game.target === z) game.target = null;
+    game.target = before && !before.dead && before.state !== 'dying' ? before : null;
     $('panic').classList.remove('on');
     z.clutch = null;
     z.label.visible = true;
-    z.rename(this.ownWord);
+    z.rename(own.word);
+    z.progress = own.progress;
     z.missed = false;
+    z.drawLabel(game.target === z);
     z.knockback(push);
   }
 

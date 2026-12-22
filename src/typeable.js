@@ -9,6 +9,7 @@ export class Typeable {
     this.word = word;
     this.isFloater = true;
     this.progress = 0;
+    this.held = 0; // seconds for which it is kept at bay
     this.state = 'float';
     this.stateT = 0;
     this.dead = false;
@@ -38,6 +39,14 @@ export class Typeable {
     this.wl.setWord(word);
     this.baseLabelW = this.wl.baseW;
     this.drawLabel(false);
+  }
+
+  // How much time passes for something that is on its way to you. Under fire it
+  // slows down, and it does not arrive.
+  flight(gone, dt, length, pace = 1) {
+    if (this.held <= 0) return gone + dt * pace;
+    this.held -= dt;
+    return Math.max(gone, Math.min(gone + dt * pace * 0.3, length * 0.94));
   }
 
   headWorldPos(out) { return this.body.getWorldPosition(out); }
