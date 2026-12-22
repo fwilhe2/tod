@@ -40,6 +40,7 @@ const gun = new Gun(camera);
 const metalEnv = makeGunEnv(renderer);
 gun.setEnv(metalEnv);
 Zombie.env = metalEnv;
+world.env = metalEnv;
 // the first-person gun lives on its own layer so puddles don't reflect it
 camera.layers.enable(NO_REFLECT_LAYER);
 gun.group.traverse((o) => { if (o.isMesh) o.layers.set(NO_REFLECT_LAYER); });

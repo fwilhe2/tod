@@ -1,6 +1,6 @@
-// Ways to play. A mode decides which fight comes next on the rail and whether
-// coffee buys a second chance; the rules of a fight are the same everywhere.
-import { FIGHTS } from './levels.js';
+// Ways to play. A mode decides which fight comes next on the rail, where you may
+// turn off it, and whether coffee buys a second chance; the rules of a fight are the same everywhere.
+import { FIGHTS, PLACES, detour } from './levels.js';
 import { seededRandom } from './rng.js';
 
 export const MODE_ORDER = ['campaign', 'endless', 'daily'];
@@ -26,22 +26,45 @@ export function endlessFight(i) {
 export function dailyFights(day) {
   const rng = seededRandom(day, 'route');
   const draw = (list) => list[Math.floor(rng() * list.length)];
-  return [
+  const fights = [
     ...[0, 1, 2].map((stage) => draw(AREAS.filter((a) => a.stage === stage))),
     draw(FIGHTS.filter((f) => f.type === 'boss' && f.boss !== 'chancellor')),
   ];
+  // everybody takes the same turning, too
+  const place = Object.keys(PLACES)[Math.floor(seededRandom(day, 'detour')() * 3)];
+  fights[1] = detour(fights[1], place);
+  return fights;
 }
 
-// fight(i) is the i-th fight on the rail, undefined past the end
+// Turnings: two places that have not had a visit yet, or not for the longest
+// time. choose() makes the i-th fight take place there.
+function turnings(fight, isJunction) {
+  const chosen = new Map(), seen = new Map();
+  return {
+    fight: (i) => (chosen.has(i) ? detour(fight(i), chosen.get(i)) : fight(i)),
+    turnings(i) {
+      if (chosen.has(i) || !fight(i) || !isJunction(i)) return null;
+      return Object.keys(PLACES).map((place) => [place, (seen.get(place) ?? -1) + Math.random()])
+        .sort((a, b) => a[1] - b[1]).slice(0, 2).map(([place]) => place);
+    },
+    choose(i, place) {
+      chosen.set(i, place);
+      seen.set(place, i);
+    },
+  };
+}
+
+// fight(i) is the i-th fight on the rail, undefined past the end; turnings(i)
+// are the places you can have it in instead, null where there is no choice
 export function createRoute(mode, { startStage = 0, day } = {}) {
-  if (mode === 'endless') return { start: 0, continues: false, fight: endlessFight };
+  if (mode === 'endless') return { start: 0, continues: false, ...turnings(endlessFight, (i) => i % 3 === 1) };
   if (mode === 'daily') {
     const fights = dailyFights(day);
-    return { start: 0, continues: false, fight: (i) => fights[i] };
+    return { start: 0, continues: false, fight: (i) => fights[i], turnings: () => null };
   }
   return {
     start: FIGHTS.findIndex((f) => f.stage === startStage),
     continues: true,
-    fight: (i) => FIGHTS[i],
+    ...turnings((i) => FIGHTS[i], (i) => FIGHTS[i].type === 'area' && FIGHTS[i].area === 1),
   };
 }

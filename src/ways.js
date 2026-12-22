@@ -86,12 +86,13 @@ const _c = new THREE.Color();
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4();
 
 // doors: { x, z }, windows: { x, y, z }, balconies: { x, y, z }, all in the
-// row of houses on the left, which faces +x
+// row of houses on the left, which faces +x. graves: { x, z }, in the ground.
 export class Ways {
-  constructor(scene, { doors, windows, balconies }) {
+  constructor(scene, { doors, windows, balconies, graves = [] }) {
     this.doors = doors.map((d, i) => ({ ...d, i, angle: 0, speed: 0, want: 0, busy: 0 }));
     this.windows = windows.map((w) => ({ ...w, busy: 0 }));
     this.balconies = balconies.map((b) => ({ ...b, busy: 0 }));
+    this.graves = graves.map((g) => ({ ...g, busy: 0 }));
     this.time = 0;
     this.power = 1; // lights in the halls go out with the rest
 

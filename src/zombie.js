@@ -685,7 +685,9 @@ export class Zombie {
   decapitate() { return this.kind === 'ghost' ? null : this.corpse.sever('head', { size: 0.05 * this.corpse.frame.b.neck }); }
 
   // ---------- canal spawn ----------
-  beginRise() {
+  // out of the canal, or out of a grave
+  beginRise(grave = null) {
+    this.way = grave;
     this.setState('rise');
     this.group.position.y = -1.75;
     this.splashed = false;
@@ -901,7 +903,7 @@ export class Zombie {
         // haul itself dripping over the edge of the canal, onto the street
         if (!this.splashed && p > 0.12) { this.splashed = true; event = 'splash'; }
         g.position.y = p < 1.35 ? -1.75 + 2 * (0.35 * smooth(0.1, 0.6, p) + 0.65 * smooth(0.55, 1.35, p)) : 0.25 * (1 - smooth(1.45, 2.05, p));
-        if (p > 1.2) g.position.x += (11.7 - g.position.x) * 3 * smooth(1.2, 1.6, p) * dt;
+        if (p > 1.2 && !this.way) g.position.x += (11.7 - g.position.x) * 3 * smooth(1.2, 1.6, p) * dt;
         if (p > 2.1) { g.position.y = 0; this.setState('walk'); }
         break;
       }

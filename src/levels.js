@@ -46,6 +46,34 @@ export const STAGES = [
   },
 ];
 
+// Detours. Before some districts two street signs hang in the way, and whoever
+// types one fights that district in here instead: with other company (mix, as
+// far as `share` goes), other ways in, and something to gain.
+// word: what the sign says and you type; the first letters differ.
+// rise: how many of the walkers come out of the ground, enter: how readily the
+// others use doors and boxes, half: half the width they arrive in. double: all
+// points count twice, charge: a full battery when you come out.
+export const PLACES = {
+  theatre: { mood: 11, share: 0.45, mix: { walker: 0.6, ghost: 0.25, screamer: 0.15 }, rise: 0, enter: 0.45, half: 5.5, pickups: 2,
+    en: { word: 'theatre', sub: 'THEY HAVE THE BOX SEATS', tip: 'THEY DROP FROM THE BOXES', gain: 'MORE POWER-UPS' },
+    de: { word: 'theater', sub: 'SIE SITZEN IN DEN LOGEN', tip: 'SIE FALLEN AUS DEN LOGEN', gain: 'MEHR POWER-UPS' } },
+  crypt: { mood: 12, share: 0.45, mix: { walker: 0.75, crawler: 0.25 }, rise: 0.7, enter: 0.6, half: 5, charge: true,
+    en: { word: 'crypt', sub: 'MIND THE OPEN GRAVES', tip: 'THE GRAVES ARE OPEN', gain: 'FULL OVERDRIVE' },
+    de: { word: 'gruft', sub: 'VORSICHT, OFFENE GRÄBER', tip: 'DIE GRÄBER SIND OFFEN', gain: 'VOLLER OVERDRIVE' } },
+  vault: { mood: 13, share: 0.5, mix: { riot: 0.4, brute: 0.3, walker: 0.3 }, rise: 0, enter: 0.7, half: 4, double: true,
+    en: { word: 'bank vault', sub: 'THEY DIED RICH', tip: 'RIOT COPS AND BRUTES', gain: 'DOUBLE POINTS' },
+    de: { word: 'banktresor', sub: 'SIE STARBEN REICH', tip: 'POLIZISTEN UND KOLOSSE', gain: 'DOPPELTE PUNKTE' } },
+};
+
+// the same district, but in there
+export function detour(fight, place) {
+  const p = PLACES[place];
+  if (!p) return fight;
+  const mix = Object.fromEntries(Object.entries(fight.mix).map(([k, w]) => [k, w * (1 - p.share)]));
+  for (const [k, w] of Object.entries(p.mix)) mix[k] = (mix[k] ?? 0) + w * p.share;
+  return { ...fight, place, mix, mood: p.mood, blackout: false, pickups: fight.pickups + (p.pickups ?? 0), sub: { en: p.en.sub, de: p.de.sub } };
+}
+
 // ghoul kinds — the attract roster and the spawner both read this
 // tip: the line is also shouted when the first one turns up
 export const KINDS = {

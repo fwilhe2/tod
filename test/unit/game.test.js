@@ -41,9 +41,68 @@ test('clearing the last ghoul moves on to the next district', () => {
   startPlaying(g);
   lastGhoul(g, 'crypt');
   type(g, 'crypt');
-  assert.equal(g.state, 'advance');
-  step(g, 8);
+  assert.equal(g.state, 'junction');
+  assert.equal(stepUntil(g, 'advance'), 'advance', 'nobody has to turn off');
+  step(g, 5);
   assert.equal(g.fightIdx, 1);
+  assert.equal(g.fight.place, undefined);
+});
+
+test('typing a street sign turns off the street, and the next district lies in there', () => {
+  const g = newGame(), entered = [];
+  g.world = { setMood() {}, enter: (place) => entered.push(place), dark: false };
+  startPlaying(g);
+  lastGhoul(g, 'crypt');
+  type(g, 'crypt');
+  const signs = g.zombies.filter((z) => z.isSign);
+  assert.equal(signs.length, 2);
+  assert.notEqual(signs[0].word[0], signs[1].word[0]);
+  type(g, signs[1].word.slice(0, 2));
+  press(g, 'Backspace'); // second thoughts
+  type(g, signs[0].word);
+  assert.equal(g.state, 'advance');
+  stepUntil(g, 'playing');
+  assert.equal(g.fightIdx, 1);
+  assert.equal(g.fight.place, signs[0].place);
+  assert.equal(entered.at(-1), signs[0].place);
+  assert.equal($('blackout').classList.contains('on'), false);
+  g.killed = g.waveCount() - 1;
+  g.countKill();
+  stepUntil(g, 'intro');
+  assert.equal(entered.at(-1), null, 'back on the street');
+  g.fightIdx = 1; // coffee takes you back in there
+  g.continueGame();
+  assert.equal(entered.at(-1), signs[0].place);
+});
+
+test('every place keeps the promise on its sign', () => {
+  const into = (place) => {
+    const g = newGame();
+    startPlaying(g);
+    g.route.choose(1, place);
+    g.fightIdx = 1;
+    g.startWave();
+    return g;
+  };
+  const vault = into('vault');
+  assert.equal(vault.addScore(100), 200);
+  assert.equal(into('theatre').addScore(100), 100);
+  assert.ok(into('theatre').pickupsLeft > FIGHTS[1].pickups);
+  const crypt = into('crypt');
+  crypt.world = { setMood() {}, enter() {}, ways: { windows: [], find: (kind) => (kind === 'graves' ? { x: 2, z: crypt.baseZ - 9 } : null) } };
+  crypt.setState('playing');
+  let risen = 0;
+  for (let i = 0; i < 40; i++) {
+    crypt.spawnZombie();
+    const z = crypt.zombies.at(-1);
+    if (z.state === 'rise') { risen++; assert.equal(z.group.position.x, 2); }
+    z.dispose(crypt.scene);
+    crypt.zombies = [];
+  }
+  assert.ok(risen > 8, `${risen} of 40 out of a grave`);
+  crypt.killed = crypt.waveCount() - 1;
+  crypt.countKill();
+  assert.ok(crypt.overdrive.charge > 0.99);
 });
 
 test('pausing on the way to the next district does not throw the player back', () => {
@@ -51,6 +110,7 @@ test('pausing on the way to the next district does not throw the player back', (
   startPlaying(g);
   lastGhoul(g, 'crypt');
   type(g, 'crypt');
+  g.leaveJunction();
   step(g, 3);
   assert.equal(g.state, 'advance');
   const { baseZ, stateT } = g;
@@ -75,7 +135,7 @@ test('a chain of kills waits while the game is paused', () => {
   press(g, 'Escape');
   step(g, 1);
   assert.equal(g.kills, 1);
-  assert.equal(g.state, 'advance', 'the wave never ended');
+  assert.equal(g.state, 'junction', 'the wave never ended');
 });
 
 test('a bloater takes its neighbours along', () => {
@@ -220,7 +280,7 @@ test('in overdrive a boss loses his words from both ends', () => {
 
 test('the power fails for the middle of the wave, and comes back', () => {
   const g = newGame({ settings: { mode: 'endless' } });
-  g.world = { setMood() {}, dark: false };
+  g.world = { setMood() {}, enter() {}, dark: false };
   g.startGame();
   g.fightIdx = 2;
   g.startWave();
@@ -303,7 +363,7 @@ test('they come through doors, windows and off balconies, and all can be shot', 
   const g = newGame();
   const spots = [-10, -20, -30].map((z) => ({ x: -12.4, y: 3.14, z }));
   const ways = new Ways(g.scene, { doors: spots, windows: spots, balconies: spots });
-  g.world = { setMood() {}, ways };
+  g.world = { setMood() {}, enter() {}, ways };
   startPlaying(g);
   g.spawned = g.waveCount();
   onlyGhoul(g, 'x').dead = true;
@@ -644,7 +704,7 @@ test('reduced effects hold the camera still and reach every flashing part', () =
   const camera = (calm) => {
     const g = newGame({ settings: { calm } });
     g.post = { splat() {} };
-    g.world = { setMood() {} };
+    g.world = { setMood() {}, enter() {} };
     g.applyEffects();
     startPlaying(g);
     for (const part of [g.post, g.world, g.gun, g.fx]) assert.equal(part.calm, calm);
@@ -709,7 +769,7 @@ test('endless goes on past the end of the street', () => {
   for (let wave = 0; wave < 30; wave++) {
     assert.equal(g.fightIdx, wave);
     clearWave(g);
-    assert.equal(g.state, 'advance');
+    assert.equal(g.state, wave % 3 === 0 ? 'junction' : 'advance');
     stepUntil(g, 'intro');
     farthest = Math.min(farthest, g.baseZ);
   }

@@ -8,7 +8,7 @@ import { spreadLabels } from './label.js';
 import { pickWord, jumble, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
-import { STAGES, KINDS, PICKUPS } from './levels.js';
+import { PLACES, STAGES, KINDS, PICKUPS } from './levels.js';
 import { createRoute } from './modes.js';
 import { dialAt, NORMAL } from './dial.js';
 import { seededRandom, today } from './rng.js';
@@ -17,6 +17,7 @@ import { Announcer } from './announcer.js';
 import { Grapple } from './grapple.js';
 import { Overdrive } from './overdrive.js';
 import { createAct } from './bosses.js';
+import { Sign } from './signs.js';
 
 const ADVANCE_DIST = 26;
 const RAIL_END = -330; // the street is 440 long, keep some of it ahead
@@ -65,7 +66,7 @@ export class Game {
     this.demo = false;   // attract mode: the game plays itself
     this.autoT = 0;
 
-    // title|intro|playing|advance|bossintro|boss|volley|transform|question|ending|
+    // title|intro|playing|junction|advance|bossintro|boss|volley|transform|question|ending|
     // gameover|tally|results|initials|pause
     this.state = 'title';
     this.stateT = 0;
@@ -195,7 +196,7 @@ export class Game {
   }
 
   pause() {
-    if (this.demo || !['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro', 'transform'].includes(this.state)) return;
+    if (this.demo || !['playing', 'junction', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro', 'transform'].includes(this.state)) return;
     this.pausedFrom = { state: this.state, stateT: this.stateT };
     this.showScreen('pause');
     this.setState('pause');
@@ -243,6 +244,7 @@ export class Game {
     if (this.boss) { this.boss.dispose(this.scene); this.boss = null; }
     this.act?.dispose();
     this.act = null;
+    this.world?.enter(null, 0);
     this.zombies = [];
     this.pending = [];
     this.target = null;
@@ -303,12 +305,15 @@ export class Game {
     const n = f.survivors ?? 0;
     this.survivorsAt = Array.from({ length: n }, (_, k) => Math.round(((k + 1) * this.waveCount()) / (n + 1)));
     this.world?.setMood(f.mood);
+    this.world?.enter(f.place ?? null, this.baseZ);
     const st = STAGES[f.stage];
     this.hud.wavelabel.textContent = this.fightLabel();
     if (this.mode === 'endless') {
       this.banner(this.tr('wave', this.fightIdx + 1), f.sub[this.lang], this.fightIdx === 0 ? this.modeLabel() : '');
     } else if (this.mode === 'daily') {
       this.banner(st.name[this.lang], f.sub[this.lang], this.fightIdx === 0 ? this.modeLabel() : '');
+    } else if (f.place) {
+      this.banner(this.placeName(f.place), f.sub[this.lang], this.tr('area', f.stage + 1, f.area + 1));
     } else if (f.area === 0) {
       this.banner(st.name[this.lang], f.sub[this.lang], this.tr('stage', f.stage + 1));
       this.say(`Stage ${NUMBERS.en[f.stage]}`, `Level ${NUMBERS.de[f.stage]}`);
@@ -320,20 +325,22 @@ export class Game {
   }
 
   modeLabel() { return modeLabel(this.lang, this.mode); }
+  placeName(place) { return PLACES[place][this.lang].word.toUpperCase(); }
 
   // where on the rail we are, for the HUD
   fightLabel() {
     const f = this.fight;
     if (this.mode === 'endless') return `${this.modeLabel()} ${this.fightIdx + 1}`;
     if (this.mode === 'daily') return `${this.modeLabel()} ${this.fightIdx + 1}/4`;
-    return `${STAGES[f.stage].name[this.lang]} ${f.stage + 1}-${f.type === 'boss' ? 'BOSS' : f.area + 1}`;
+    return `${f.place ? this.placeName(f.place) : STAGES[f.stage].name[this.lang]} ${f.stage + 1}-${f.type === 'boss' ? 'BOSS' : f.area + 1}`;
   }
 
   waveCleared() {
     this.hideBanner();
     for (const z of this.zombies) if (z.isPickup) z.die(); // unclaimed power-ups fizzle
     this.advanceFrom = this.baseZ;
-    const next = this.route.fight(this.fightIdx + 1);
+    if (PLACES[this.fight.place]?.charge && this.overdrive.give(1)) this.shout(this.tr('overdrive'), 'good', this.tr('spareBattery'));
+    const next = this.route.fight(this.fightIdx + 1), places = this.route.turnings(this.fightIdx + 1);
     if (next?.type === 'boss') {
       const b = bossText(next.boss);
       this.banner(this.tr('warning'), `${b.name} &mdash; ${b.title}`, '', true);
@@ -341,11 +348,39 @@ export class Game {
       this.sfx.bossRoar();
       this.act = createAct(next.boss, this, this.baseZ - ADVANCE_DIST);
       this.setState('bossintro');
+    } else if (places) {
+      this.startJunction(places);
     } else {
       this.banner(this.tr('clear'), this.tr('advancing'));
       this.setState('advance');
       this.sfx.waveChime();
     }
+  }
+
+  // two signs, and the street goes on in between
+  startJunction(places) {
+    this.banner(this.tr('clear'), this.tr('junction'));
+    places.forEach((place, i) => {
+      const side = i ? 1 : -1;
+      const sign = new Sign(place, side, this.lang, new THREE.Vector3(this.camera.position.x + side * 2.15, 2.35, this.baseZ - 6.2));
+      this.scene.add(sign.group);
+      this.zombies.push(sign);
+    });
+    this.sfx.waveChime();
+    this.setState('junction');
+  }
+
+  // place: null to stay on the street
+  leaveJunction(place = null) {
+    if (place) {
+      this.route.choose(this.fightIdx + 1, place);
+      this.shout(this.placeName(place), 'good', PLACES[place][this.lang].gain);
+      this.sfx.powerup();
+    }
+    for (const z of this.zombies) if (z.isSign) z.die();
+    this.target = null;
+    this.hideBanner();
+    this.setState('advance');
   }
 
   startBoss() {
@@ -643,14 +678,14 @@ export class Game {
 
   // the ghost of Agent Verdana types on: mostly accurate, occasionally sloppy
   autoType() {
-    if (['playing', 'intro', 'volley'].includes(this.state)) {
+    if (['playing', 'intro', 'volley', 'junction'].includes(this.state)) {
       let z = this.target;
       if (z && (z.state === 'dying' || z.dead)) z = null;
       if (!z) {
         let bd = Infinity;
         for (const c of this.zombies) {
           if (!this.targetable(c)) continue;
-          const d = c.group.position.distanceTo(this.camera.position) * (c.isSurvivor ? 0.4 : 1);
+          const d = c.group.position.distanceTo(this.camera.position) * (c.isSurvivor ? 0.4 : c.isSign ? Math.random() : 1);
           if (d < bd) { bd = d; z = c; }
         }
       }
@@ -727,7 +762,7 @@ export class Game {
     if (!TYPEABLE.test(ch)) return;
     e.preventDefault();
 
-    if (['playing', 'intro', 'volley'].includes(this.state)) this.typeCombat(ch);
+    if (['playing', 'intro', 'volley', 'junction'].includes(this.state)) this.typeCombat(ch);
     else if (this.state === 'boss') this.typeBoss(ch);
     else if (this.state === 'question') this.typeAnswer(ch);
   }
@@ -757,6 +792,7 @@ export class Game {
   // against their typing speed, and neither does ignoring a power-up.
   mustType() {
     if (this.state === 'boss') return true;
+    if (this.state === 'junction') return !!this.target;
     if (!['playing', 'intro', 'volley'].includes(this.state)) return false;
     return !!this.target || this.zombies.some((z) => !z.isPickup && !z.isSurvivor && this.targetable(z));
   }
@@ -800,7 +836,7 @@ export class Game {
   // think better of it: free the lock for something more urgent
   dropTarget() {
     const z = this.target;
-    if (!z || this.grapple || !['playing', 'intro', 'volley'].includes(this.state)) return;
+    if (!z || this.grapple || !['playing', 'intro', 'volley', 'junction'].includes(this.state)) return;
     this.target = null;
     z.progress = 0;
     z.drawLabel(false);
@@ -854,7 +890,7 @@ export class Game {
   }
 
   addScore(pts) {
-    pts = Math.round(pts * this.dial.reward) * (this.doubleT > 0 ? 2 : 1);
+    pts = Math.round(pts * this.dial.reward) * (this.doubled ? 2 : 1);
     this.score += pts;
     this.checkExtraLife();
     return pts;
@@ -876,6 +912,8 @@ export class Game {
       this.sfx.extraLife();
     }
   }
+
+  get doubled() { return this.doubleT > 0 || !!(PLACES[this.fight?.place]?.double); }
 
   multiplier() { return Math.min(8, 1 + Math.floor(this.combo / 10)); }
 
@@ -941,6 +979,7 @@ export class Game {
     if (z.state === 'dying') return;
     if (this.grapple?.z === z) this.grapple.end(0);
     if (this.target === z) this.target = null;
+    if (z.isSign) { this.leaveJunction(z.place); return; }
     if (z.isPickup) { this.collectPickup(z); return; }
     if (z.isSurvivor) { this.rescue(z); return; }
     if (z.isProjectile) { this.shootDown(z); return; }
@@ -1188,7 +1227,7 @@ export class Game {
     const word = pickWord(backwards ? Math.min(2, tier) : tier, inUse, dice, { backwards });
     const late = f.stage > 0 || f.area > 0;
     const coffee = kind === 'walker' && late && this.hp < MAX_HP && !this.dial.merciless && special < 0.1;
-    const riser = kind === 'walker' && !coffee && late && special > 0.7;
+    const riser = kind === 'walker' && !coffee && late && special > 1 - (PLACES[f.place]?.rise ?? 0.3);
     const speed = pace * KINDS[kind].speed * this.speed;
     // how it takes being shot: some lose a leg on the way down, some lose
     // nothing but a leg
@@ -1196,13 +1235,16 @@ export class Game {
     const leg = !tough && word.length > 3 && luck > 0.6 ? 1 + Math.floor(nth * 3) : 0;
     let z;
     if (riser) {
-      // it comes up out of the canal, soaked dark
-      z = new Zombie(word, 13.5 + side * 2, this.baseZ - 12 - depth * 12, speed, { tint: 0x5c6a54, tough, leg });
-      z.beginRise();
+      // it comes up out of the canal, soaked dark, or out of the ground
+      const grave = f.place ? this.world?.ways.find('graves', this.baseZ - 9 - depth * 13, 9) : null;
+      if (f.place) z = new Zombie(word, grave?.x ?? side * 8 - 4, grave?.z ?? this.baseZ - 9 - depth * 13, speed, { tint: 0x6a5a48, tough, leg });
+      else z = new Zombie(word, 13.5 + side * 2, this.baseZ - 12 - depth * 12, speed, { tint: 0x5c6a54, tough, leg });
+      z.beginRise(f.place ? { x: z.group.position.x, z: z.group.position.z } : null);
     } else {
       const [near, far] = { runner: [32, 40], crawler: [17, 24] }[kind] ?? [26, 36];
       const dist = near + depth * (far - near);
-      z = new Zombie(word, this.camera.position.x - 7 + side * 14, this.baseZ - dist, speed, {
+      const half = PLACES[f.place]?.half ?? 7;
+      z = new Zombie(word, this.camera.position.x - half + side * 2 * half, this.baseZ - dist, speed, {
         kind, special: coffee ? 'coffee' : null, tough, leg,
       });
     }
@@ -1221,11 +1263,12 @@ export class Game {
   findWayIn(z, roll, depth) {
     const ways = this.world?.ways;
     if (!ways || !['walker', 'runner', 'bloater', 'screamer', 'riot'].includes(z.kind)) return;
+    if (this.fight.place) roll *= 0.4 / PLACES[this.fight.place].enter;
     if (roll < 0.24) {
       const door = ways.find('doors', this.baseZ - 15 - depth * 12);
       if (door) z.beginEnter(door);
     } else if (roll < 0.4 && (z.kind === 'walker' || z.kind === 'runner')) {
-      const window = roll < 0.32;
+      const window = roll < 0.32 && ways.windows.length > 0;
       const ledge = ways.find(window ? 'windows' : 'balconies', this.baseZ - 16 - depth * 10, 8);
       if (ledge) z.beginDrop(ledge, window);
     }
@@ -1288,6 +1331,13 @@ export class Game {
     this.fx.spray(p, null, 26, 1.2, 0x9fc0e8);
     this.fx.puff(p, { color: 0xb8cce0, size: 0.8, grow: 2.5, ttl: 0.8, opacity: 0.3 });
     this.effects.ring(new THREE.Vector3(pos.x, -0.55, pos.z), 0x9fc0e8, true);
+  }
+
+  breakGround(pos) {
+    this.sfx.thud();
+    const p = new THREE.Vector3(pos.x, 0.1, pos.z);
+    this.fx.spray(p, null, 30, 0.9, 0x3a2a1c);
+    this.fx.puff(p, { color: 0x4a4034, size: 0.9, grow: 2.5, ttl: 1.2, opacity: 0.35 });
   }
 
   // head of whatever we're shooting at, in camera space (null when nothing locked)
@@ -1374,7 +1424,7 @@ export class Game {
 
     // effects always tick
     this.fx.update(dt);
-    this.effects.hotTracers = this.doubleT > 0;
+    this.effects.hotTracers = this.doubled;
     this.effects.update(dt);
 
     switch (this.state) {
@@ -1400,14 +1450,22 @@ export class Game {
         this.updateZombies(dt);
         break;
       }
+      case 'junction':
+        this.updateZombies(dt);
+        if (this.stateT > 2.4) this.hideBanner(); // the signs say the rest
+        if (this.stateT > (this.target ? 16 : 8)) this.leaveJunction();
+        break;
       case 'advance': {
         this.baseZ = this.advanceFrom - Math.min(this.stateT / 3.2, 1) * ADVANCE_DIST;
         this.updateZombies(dt);
         // endless mode walks off the end of the street: fade out, start over
         const startOver = this.advanceFrom - ADVANCE_DIST < RAIL_END;
-        if (startOver && this.stateT > 2.6) $('blackout').classList.add('on');
-        if (this.stateT >= 3.4) {
-          if (startOver) { this.baseZ = 0; $('blackout').classList.remove('on'); }
+        // and nobody sees the scene change on the way in or out of a building
+        const cut = startOver || this.fight.place || this.route.fight(this.fightIdx + 1)?.place;
+        if (cut && this.stateT > 2.6) $('blackout').classList.add('on');
+        if (this.stateT >= (cut ? 3.6 : 3.4)) {
+          if (startOver) this.baseZ = 0;
+          $('blackout').classList.remove('on');
           this.fightIdx++;
           this.startWave();
         }
@@ -1555,7 +1613,8 @@ export class Game {
     this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple || this.target?.isSurvivor ? null : this.target, cam.position);
 
     // keep word labels legible at distance
-    for (const z of this.zombies) {
+    const tagged = this.zombies.filter((z) => z.wl);
+    for (const z of tagged) {
       const d = z.group.position.distanceTo(cam.position);
       const k = Math.max(1, d / 11) / (z.scale ?? 1);
       z.label.scale.set(z.baseLabelW * k, (96 / 90) * k, 1);
@@ -1564,7 +1623,7 @@ export class Game {
       z.wl.d = d;
       z.wl.sprite.renderOrder = z === this.target ? 11 : 10 - d / 1000; // the nearest on top
     }
-    spreadLabels(this.zombies.filter((z) => z.label.visible && z.group.visible).map((z) => z.wl).sort((a, b) => a.d - b.d), cam, dt);
+    spreadLabels(tagged.filter((z) => z.label.visible && z.group.visible).map((z) => z.wl).sort((a, b) => a.d - b.d), cam, dt);
 
     this.updateTypebar();
     this.updatePowers();
@@ -1628,7 +1687,7 @@ export class Game {
         this.fx.splat(at, rand(0.8, 1.2));
         if (at.distanceTo(this.camera.position) < 16) this.shakeT = Math.max(this.shakeT, 0.12);
       }
-      if (ev === 'splash') this.spawnSplash(z.group.position);
+      if (ev === 'splash') { if (z.way) this.breakGround(z.group.position); else this.spawnSplash(z.group.position); }
       if (ev === 'launch') this.sfx.whoosh();
       if (ev === 'step' && z.group.position.distanceTo(this.camera.position) < 14) {
         this.sfx.stomp();
@@ -1674,7 +1733,7 @@ export class Game {
     const m = this.multiplier();
     this.hud.combo.textContent = this.combo >= 5 ? `${this.combo} COMBO` : '';
     this.hud.combo.classList.toggle('hot', this.combo >= 50);
-    this.hud.mult.textContent = m > 1 || this.doubleT > 0 ? `x${m * (this.doubleT > 0 ? 2 : 1)}` : '';
+    this.hud.mult.textContent = m > 1 || this.doubled ? `x${m * (this.doubled ? 2 : 1)}` : '';
     this.hud.combobar.style.width = `${m >= 8 ? 100 : (this.combo % 10) * 10}%`;
   }
 

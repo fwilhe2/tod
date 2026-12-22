@@ -78,7 +78,7 @@ export class Overdrive {
     game.effects.arcs.strike(game.gun.muzzleWorldPos(new THREE.Vector3()), from, { width: 0.05 });
     if (z === game.boss) { game.burnPhrase(); return; }
     const near = game.zombies
-      .filter((o) => o !== z && !o.isPickup && !o.isSurvivor && game.targetable(o))
+      .filter((o) => o !== z && !o.isPickup && !o.isSurvivor && !o.isSign && game.targetable(o))
       .map((o) => ({ o, d: o.group.position.distanceTo(z.group.position) }))
       .filter(({ d }) => d < REACH).sort((a, b) => a.d - b.d).slice(0, JUMPS);
     let last = from;

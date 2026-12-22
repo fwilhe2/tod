@@ -4,6 +4,7 @@ import { buildCity } from './city.js';
 import { buildCanal } from './canal.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cobbleMaps, puddleMap, tex } from './textures.js';
+import { buildPlace } from './places.js';
 import { createMirror, REFLECT_GLSL, NO_REFLECT_LAYER } from './reflect.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -125,7 +126,7 @@ const RIPPLE_GLSL = /* glsl */`
 
 // Patch a standard material so it can sample the ground mirror; `frag`
 // edits the fragment shader, `extra` adds uniforms.
-function wetSurface(mat, mirror, frag, extra = {}, glsl = '') {
+function wetSurface(mat, mirror, frag, extra = {}, glsl = '', glint = 0.5) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.tReflect = { value: mirror.texture };
     shader.uniforms.reflMatrix = { value: mirror.matrix };
@@ -141,7 +142,7 @@ function wetSurface(mat, mirror, frag, extra = {}, glsl = '') {
         // the mirror shows the lamps already; a glint on top of that is
         // enough, the full highlight of a lamp in flat water blinds you
         `#include <lights_fragment_end>
-         reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.5));`);
+         reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${glint.toFixed(3)}));`);
   };
 }
 
@@ -158,9 +159,13 @@ const MOODS = [
   { fog: 0.022, bg: 0x1a0c06, hemi: 1.05, moonC: 0xffa060, rain: 0.15, flickerAll: 0.6, bolt: [6, 12], cloud: 0.36, mist: 1.4 }, // 8 boss: the kitchen fire
   { fog: 0.025, bg: 0x141010, hemi: 0.85, moonC: 0xffc8a0, rain: 0.1, flickerAll: 0.2, bolt: [12, 24], cloud: 0.25, mist: 1.6 }, // 9: ash fall
   { fog: 0.02, bg: 0x1c0608, hemi: 0.9, moonC: 0xff4a3a, rain: 0.5, flickerAll: 0.4, bolt: [2, 5], cloud: 0.3, mist: 1 },        // 10: red alert
+  { fog: 0.014, bg: 0x140508, hemi: 1.6, moonC: 0xffc890, rain: 0, flickerAll: 0, bolt: [99, 99], cloud: 0.4, mist: 0.15 },   // 11: the theatre
+  { fog: 0.034, bg: 0x0a1614, hemi: 1.1, moonC: 0x90d8c0, rain: 0, flickerAll: 0, bolt: [99, 99], cloud: 0.4, mist: 0.35 },    // 12: the crypt
+  { fog: 0.012, bg: 0x0a0a0c, hemi: 2.1, moonC: 0xfff0d0, rain: 0, flickerAll: 0, bolt: [99, 99], cloud: 0.4, mist: 0 },       // 13: the bank vault
 ];
 
 export function buildWorld(scene, sfx, renderer) {
+  const before = new Set(scene.children);
   const BG_FLASH = new THREE.Color(0x3a4a72);
   scene.fog = new THREE.FogExp2(0x0a0e18, 0.016);
 
@@ -465,10 +470,46 @@ export function buildWorld(scene, sfx, renderer) {
   // mains power: 1 on, 0 the whole district is dark
   let power = 1, wanted = 1, since = 9;
 
+  // Everything there is out here, except for the lights: their number is part of
+  // every shader. Mist and motes come along inside.
+  const outdoors = scene.children.filter((o) => !before.has(o) && !o.isLight && o.type !== 'Object3D' && !mists.some(({ m }) => m === o) && o !== emberPts);
+  let inside = null, insideKey = '';
+  const mirrored = (params, amount, blur) => {
+    const mat = new THREE.MeshStandardMaterial(params);
+    wetSurface(mat, mirror, (s) => s.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       {
+         vec3 V = normalize(cameraPosition - vWPos);
+         float F = 0.25 + 0.75 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+         totalEmissiveRadiance += sampleReflection(vWPos, vec2(0.0), ${blur.toFixed(5)}) * F * ${amount.toFixed(3)};
+       }`
+    ), {}, '', 0.07);
+    return mat;
+  };
+
   let t = 0;
   return {
     mirror,
-    ways: city.ways, // doors, windows and balconies
+    get ways() { return inside?.ways ?? city.ways; }, // doors, windows, balconies, graves
+    env: null, // reflections for polished metal
+
+    // walk into one of the places off the street at z on the rail, or, with
+    // null, back out into the rain
+    enter(place, z) {
+      const key = place ? `${place} ${z}` : '';
+      if (key === insideKey) return;
+      insideKey = key;
+      if (inside) { scene.remove(inside.group); inside.dispose(); inside.floor.material.dispose(); }
+      inside = place ? buildPlace(place, z, mirrored, this.env) : null;
+      if (inside) scene.add(inside.group);
+      for (const o of outdoors) o.visible = !inside && o !== boltMesh;
+      strike = 0;
+      // no crossfade: it was dark a moment ago
+      for (const k of ['fog', 'hemi', 'rain', 'flickerAll', 'cloud', 'mist']) cur[k] = mood[k];
+      cur.bg.set(mood.bg);
+      cur.moonC.set(mood.moonC);
+    },
     storm: false, // whatever the district's own weather is
     dark: false, // the power is out
     flood: false, // water in the street
@@ -477,7 +518,7 @@ export function buildWorld(scene, sfx, renderer) {
     calm: false, // steady lamps, and lightning that glows instead of strobing
     strike() { nextStrike = 0; },
     renderReflection(camera) {
-      mirror.render(scene, camera, [street, water, tide]);
+      mirror.render(scene, camera, inside ? [inside.floor] : [street, water, tide]);
     },
     setMood(i) {
       mood = MOODS[Math.min(i, MOODS.length - 1)];
@@ -487,6 +528,7 @@ export function buildWorld(scene, sfx, renderer) {
       waterTime.value = t;
       canal.update(t);
       city.ways.update(dt, camPos.z);
+      inside?.update(t, dt, camPos.z, this.calm);
       lamp.position.set(camPos.x + 2, 4.2, camPos.z - 8);
       // keep both shadow boxes centred on the fight ahead of the camera
       moonlight.target.position.set(camPos.x, 0, camPos.z - 14);
@@ -525,7 +567,7 @@ export function buildWorld(scene, sfx, renderer) {
       const night = 0.16 + 0.84 * power; // what the sky alone still gives
       scene.fog.density = cur.fog;
       hemi.intensity = cur.hemi * night;
-      moonlight.intensity = 1.3 * night;
+      moonlight.intensity = (inside ? 0.7 : 1.3) * night;
       rain.material.opacity = cur.rain;
       moonlight.color.copy(cur.moonC);
       sky.dome.position.copy(camPos);
@@ -609,7 +651,7 @@ export function buildWorld(scene, sfx, renderer) {
       haloOpacity.needsUpdate = coneStrength.needsUpdate = true;
       haloFog.value = cur.fog;
       // hand the pooled lights to the nearest lamps ahead of the camera
-      const near = [...lampGlows, ...city.ways.lit, ...this.extraLights]
+      const near = [...(inside?.lamps ?? lampGlows), ...this.ways.lit, ...this.extraLights]
         .filter((lg) => lg.pos.z < camPos.z + 4 && lg.pos.z > camPos.z - 60)
         .sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos));
       for (let i = 0; i < lightPool.length; i++) {
@@ -620,7 +662,7 @@ export function buildWorld(scene, sfx, renderer) {
       }
 
       // lightning
-      nextStrike -= dt;
+      if (!inside) nextStrike -= dt;
       if (nextStrike <= 0) {
         strike = 1;
         nextStrike = this.storm || this.dark ? rand(2, 5) : rand(mood.bolt[0], mood.bolt[1]);
