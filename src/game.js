@@ -3,6 +3,7 @@ import { Zombie } from './zombie.js';
 import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { Effects } from './effects.js';
+import { Reticle } from './reticle.js';
 import { pickWord, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
@@ -36,33 +37,6 @@ function weighted(mix, rng) {
 
 const $ = (id) => document.getElementById(id);
 
-// lock-on reticle: four corner brackets that spin slowly around the target's
-// head and snap tight on every hit
-function makeReticle() {
-  const S = 128;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const c = cv.getContext('2d');
-  c.strokeStyle = '#fff';
-  c.lineWidth = 7;
-  c.lineCap = 'round';
-  const m = 14, l = 30;
-  for (const [x, y, dx, dy] of [[m, m, 1, 1], [S - m, m, -1, 1], [m, S - m, 1, -1], [S - m, S - m, -1, -1]]) {
-    c.beginPath();
-    c.moveTo(x, y + dy * l); c.lineTo(x, y); c.lineTo(x + dx * l, y);
-    c.stroke();
-  }
-  c.fillStyle = '#fff';
-  c.beginPath(); c.arc(S / 2, S / 2, 4, 0, Math.PI * 2); c.fill();
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.CanvasTexture(cv), color: new THREE.Color(0xffb84a).multiplyScalar(1.4),
-    transparent: true, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0.85,
-  }));
-  sprite.renderOrder = 9;
-  sprite.visible = false;
-  return sprite;
-}
-
 export class Game {
   constructor(scene, camera, sfx, gun) {
     this.scene = scene;
@@ -91,9 +65,7 @@ export class Game {
     this.pending = [];   // things due shortly on the game's own clock {t, fn}
     this.fx = new Fx(scene); // instanced blood, gibs, decals, sparks, smoke
     this.effects = new Effects(scene, camera, gun, this.fx); // tracers, limbs, shells, rings, popups
-    this.reticle = makeReticle();
-    this.reticlePulse = 0;
-    scene.add(this.reticle);
+    this.reticle = new Reticle(scene);
     this.baseZ = 0;      // camera rail position
     this.advanceFrom = 0;
     this.shakeT = 0;
@@ -873,7 +845,7 @@ export class Game {
     if (z) {
       this.effects.tracer(z);
       z.hit?.();
-      this.reticlePulse = 1;
+      this.reticle.pulse = 1;
       // every landed letter strips a part off a regular ghoul
       if (!z.isBoss && !z.isFloater) {
         const part = z.shed();
@@ -1347,19 +1319,7 @@ export class Game {
     this.gun.aimAt(this.aimLocal(cam));
     this.gun.update(dt, this.time);
 
-    // reticle rides the locked target's head
-    const tz = this.state === 'boss' ? this.boss : this.target;
-    if (tz && !tz.dead && tz.state !== 'dying' && (tz.isFloater || tz.head.parent)) {
-      const head = tz.headWorldPos(new THREE.Vector3());
-      const d = head.distanceTo(cam.position);
-      this.reticlePulse *= Math.exp(-dt * 10);
-      this.reticle.visible = true;
-      this.reticle.position.copy(head);
-      this.reticle.scale.setScalar((tz.isBoss ? 1.5 : 0.85) * (1 - this.reticlePulse * 0.3) * Math.max(1, d / 14));
-      this.reticle.material.rotation = this.time * 0.9;
-    } else {
-      this.reticle.visible = false;
-    }
+    this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.target, cam.position);
 
     // keep word labels legible at distance
     for (const z of this.zombies) {
