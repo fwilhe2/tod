@@ -83,7 +83,7 @@ export class Game {
     this.state = 'title';
     this.stateT = 0;
     this.time = 0;
-    this.pausedFrom = null;
+    this.pausedFrom = null; // { state, stateT } to go back to
 
     this.zombies = [];   // ghouls, power-up canisters and boss projectiles
     this.target = null;
@@ -587,9 +587,10 @@ export class Game {
     if (e.key === 'Escape') {
       if (this.state === 'pause') {
         this.showScreen(null);
-        this.setState(this.pausedFrom);
+        // pick the state up where it was: some of them run on stateT
+        Object.assign(this, this.pausedFrom);
       } else if (['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro'].includes(this.state)) {
-        this.pausedFrom = this.state;
+        this.pausedFrom = { state: this.state, stateT: this.stateT };
         this.showScreen('pause');
         this.setState('pause');
       }
