@@ -1293,6 +1293,8 @@ export class Game {
       case 'playing': {
         const alive = this.zombies.filter((z) => z.state !== 'dying' && !z.isFloater).length;
         this.spawnTimer -= dt;
+        // nobody left to shoot at: send the next one in early
+        if (alive === 0 && this.spawned > 0) this.spawnTimer = Math.min(this.spawnTimer, 0.35);
         if (this.spawned < this.waveCount() && alive < this.waveSimult() && this.spawnTimer <= 0) {
           this.spawnZombie();
           this.spawnTimer = rand(1.0, 1.9) / this.settings.speed;

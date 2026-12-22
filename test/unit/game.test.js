@@ -160,13 +160,22 @@ test('the WPM clock only runs while there is something to type', () => {
   const g = newGame();
   startPlaying(g);
   onlyGhoul(g, 'crypt');
-  g.spawnTimer = 100;
+  g.spawned = g.waveCount(); // nobody else is coming
   const t0 = g.typeTime;
   step(g, 1);
   assert.ok(Math.abs(g.typeTime - t0 - 1) < 0.05, 'runs with a ghoul on the street');
   type(g, 'crypt');
   const t1 = g.typeTime;
-  g.spawnTimer = 100;
   step(g, 1);
   assert.equal(g.typeTime, t1, 'stands still on an empty street');
+});
+
+test('an empty street does not stay empty for long', () => {
+  const g = newGame();
+  startPlaying(g);
+  onlyGhoul(g, 'crypt');
+  g.spawnTimer = 1.9;
+  type(g, 'crypt');
+  step(g, 0.5);
+  assert.ok(g.ghouls().some((z) => z.state !== 'dying'));
 });
