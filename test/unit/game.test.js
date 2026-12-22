@@ -1,7 +1,9 @@
 // Game rules, played through the real Game class (see helpers/game.js).
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, startPlaying, step, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
+import { FIGHTS } from '../../src/levels.js';
+import { endings } from '../../src/words.js';
+import { $, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
 // the game may only use browser timers for cosmetics, never for rules
 mock.timers.enable({ apis: ['setTimeout'] });
@@ -91,4 +93,39 @@ test('delayed kills do not leak into the next run', () => {
   g.collectPickup({ type: 'bomb', headWorldPos: (v) => v.set(0, 1, -5), die() {} });
   g.backToTitle();
   assert.deepEqual(g.pending, []);
+});
+
+// put the player in front of a boss with one phrase left to type
+function lastPhrase(g, kind) {
+  g.startGame();
+  g.fightIdx = FIGHTS.findIndex((f) => f.boss === kind);
+  g.startBoss();
+  g.bossHP = 1;
+  type(g, g.phrase);
+}
+
+test('a stage boss pays a bounty and the stage tally', () => {
+  const g = newGame();
+  lastPhrase(g, 'gondolier');
+  assert.equal(stepUntil(g, 'tally'), 'tally');
+  const before = g.score;
+  assert.equal(stepUntil(g, 'advance'), 'advance');
+  assert.ok(g.score >= before + 35000, 'accuracy and no-damage bonus');
+});
+
+test('the Chancellor pays the same bounty and tally, then the ending rolls', () => {
+  const g = newGame();
+  lastPhrase(g, 'chancellor');
+  assert.equal(g.state, 'question');
+  const asked = g.score;
+  const { text, ending } = g.question.answers[0];
+  type(g, text);
+  assert.ok(g.score >= asked + 5000, 'bounty');
+  const before = g.score;
+  assert.equal(stepUntil(g, 'tally'), 'tally');
+  assert.equal(stepUntil(g, 'ending'), 'ending');
+  assert.ok(g.score >= before + 35000, 'accuracy and no-damage bonus');
+  assert.equal($('endingtitle').textContent, endings()[ending].title);
+  press(g, 'Enter');
+  assert.equal(g.state, 'results');
 });

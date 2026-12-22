@@ -386,17 +386,23 @@ export class Game {
     this.shakeT = 0.6;
   }
 
-  finishBoss(endingKey) {
+  bossDefeated() {
+    this.addScore(5000);
+    this.killBoss();
+    this.shout('K.O.!', 'bad', '+5000');
+    this.say('Boss defeated!', 'Boss besiegt!');
+    this.hud.phrasebox.style.display = 'none';
+    this.hud.bossui.style.display = 'none';
     this.hud.questionbox.style.display = 'none';
-    if (this.boss) this.killBoss();
-    this.endingKey = endingKey;
+    this.setState('bossdown');
+  }
+
+  showEnding() {
+    const e = endings()[this.endingKey];
+    $('endingtitle').textContent = e.title;
+    $('endingtext').textContent = e.text;
+    this.showScreen('ending');
     this.setState('ending');
-    const e = endings()[endingKey];
-    this.after(1.4, () => {
-      $('endingtitle').textContent = e.title;
-      $('endingtext').textContent = e.text;
-      this.showScreen('ending');
-    });
   }
 
   // the stage boss is down: count up the bonuses, arcade style
@@ -451,6 +457,7 @@ export class Game {
     // make sure the whole bonus landed even if the count was skipped
     if (this.tally.counted < this.tally.total) { this.score += this.tally.total - this.tally.counted; this.tally.counted = this.tally.total; }
     this.checkExtraLife();
+    if (!FIGHTS[this.fightIdx + 1]) { this.showEnding(); return; } // that was the last one
     this.showScreen(null);
     this.resetStageStats();
     this.advanceFrom = this.baseZ;
@@ -709,7 +716,8 @@ export class Game {
     }
     const a = Q.answers[this.answerLock];
     if (a && this.answerProgress >= a.text.length) {
-      this.finishBoss(a.ending);
+      this.endingKey = a.ending;
+      this.bossDefeated();
     }
     this.drawAnswers();
   }
@@ -936,13 +944,7 @@ export class Game {
       if (this.bossKind === 'chancellor') {
         this.startQuestion();
       } else {
-        this.addScore(5000);
-        this.killBoss();
-        this.shout('K.O.!', 'bad', '+5000');
-        this.say('Boss defeated!', 'Boss besiegt!');
-        this.hud.phrasebox.style.display = 'none';
-        this.hud.bossui.style.display = 'none';
-        this.setState('bossdown');
+        this.bossDefeated();
       }
     } else if (this.phrasesDone % 2 === 1 || this.bossHP <= 2) {
       this.startVolley();
