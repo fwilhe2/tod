@@ -1,8 +1,11 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { configureWords, pickWord, wordCount, typed, bossText, question, themeLabel, TIER_COUNT } from '../../src/words.js';
+import { configureWords, practiseLetters, pickWord, wordCount, typed, bossText, question, themeLabel, TIER_COUNT } from '../../src/words.js';
 
-afterEach(() => configureWords({ lang: 'en', theme: 'horror', umlauts: true }));
+afterEach(() => {
+  configureWords({ lang: 'en', theme: 'horror', umlauts: true });
+  practiseLetters({});
+});
 
 test('pickWord avoids first letters already in use', () => {
   for (let tier = 0; tier < TIER_COUNT; tier++) {
@@ -50,4 +53,17 @@ test('German without umlauts folds them to ASCII everywhere the player types', (
 test('English is unaffected by the umlaut switch', () => {
   configureWords({ lang: 'en', umlauts: false });
   assert.equal(typed('über'), 'über');
+});
+
+test('words with letters to practise come up more often, but not only those', () => {
+  const share = () => {
+    let n = 0;
+    for (let i = 0; i < 4000; i++) if (pickWord(1, []).includes('m')) n++;
+    return n / 4000;
+  };
+  const usual = share();
+  practiseLetters({ m: 1 });
+  const practising = share();
+  assert.ok(practising > usual * 1.8, `${usual} -> ${practising}`);
+  assert.ok(practising < 0.9);
 });

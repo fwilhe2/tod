@@ -244,3 +244,15 @@ test('the field report names the keys that went wrong', () => {
   g.showResults();
   assert.equal($('r-keys').textContent, 'Z 50%');
 });
+
+test('weak keys are remembered for the next run, but not from the demo', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.keys.hit('q');
+  g.keys.miss('q');
+  g.showResults();
+  assert.deepEqual(JSON.parse(localStorage.getItem('tod-keys')), { q: [1, 1] });
+  g.demo = true;
+  g.showResults();
+  assert.deepEqual(JSON.parse(localStorage.getItem('tod-keys')), { q: [1, 1] });
+});

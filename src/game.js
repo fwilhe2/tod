@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Zombie } from './zombie.js';
 import { Floater } from './floater.js';
 import { Fx } from './fx.js';
-import { pickWord, bossText, question, endings, TYPEABLE } from './words.js';
+import { pickWord, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
-import { KeyStats } from './keys.js';
+import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
 import { STAGES, FIGHTS, KINDS, PICKUPS } from './levels.js';
 import { Attract, loadSettings, loadScores } from './attract.js';
 import { Announcer } from './announcer.js';
@@ -251,6 +251,7 @@ export class Game {
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;
     this.keys = new KeyStats();
+    practiseLetters(this.demo ? {} : practiceWeights(loadKeys()));
     this.nextLife = EXTRA_LIFE_EVERY;
     this.freezeT = 0; this.doubleT = 0;
     this.usedPhrases = [];
@@ -495,6 +496,7 @@ export class Game {
   }
 
   showResults() {
+    if (!this.demo) saveKeys(KeyStats.merge(loadKeys(), this.keys));
     const acc = this.hits + this.misses > 0 ? (100 * this.hits) / (this.hits + this.misses) : 100;
     const minutes = Math.max(this.typeTime / 60, 0.01);
     const wpm = Math.round(this.hits / 5 / minutes);

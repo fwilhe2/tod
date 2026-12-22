@@ -53,7 +53,8 @@ Scoring: 10 points per letter with a combo multiplier (up to x8) every
 typed without a slip, and an **extra life** every 30,000 points. Each stage ends
 with an arcade bonus tally (accuracy, max combo, no-damage), the run ends with a
 rank (D–S) from accuracy, WPM and coffee consumed and names your weakest keys,
-and a top score earns your initials on the high-score table.
+and a top score earns your initials on the high-score table. The next runs bring
+up words with those keys more often, until you have them down.
 
 ### Languages and dictionaries
 

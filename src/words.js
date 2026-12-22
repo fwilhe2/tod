@@ -17,6 +17,7 @@ const toAscii = (s) => s.replace(/[äöüß]/g, (c) => ASCII[c]);
 
 const cfg = { lang: 'en', theme: 'horror', umlauts: true };
 let tiers = [];
+let practice = {}; // letter -> 0..1, how much the player needs it
 
 function build() {
   const L = LANGS[cfg.lang];
@@ -34,6 +35,15 @@ export function configureWords({ lang, theme, umlauts }) {
   if (theme) cfg.theme = theme;
   if (umlauts !== undefined) cfg.umlauts = umlauts;
   build();
+}
+
+// Words with these letters come up more often (see keys.js).
+export function practiseLetters(weights) { practice = weights; }
+
+function pickFrom(words) {
+  const weights = words.map((w) => [...new Set(w)].reduce((n, ch) => n + 3 * (practice[ch] ?? 0), 1));
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  return words[weights.findIndex((w) => (r -= w) < 0)] ?? words.at(-1);
 }
 
 export function lang() { return LANGS[cfg.lang]; }
@@ -71,8 +81,8 @@ export function pickWord(tier, inUse) {
     .filter((i, idx, arr) => i >= 0 && i < TIER_COUNT && arr.indexOf(i) === idx);
   for (const ti of tierOrder) {
     const safe = tiers[ti].filter((w) => !used.has(w) && !firsts.has(w[0]));
-    if (safe.length) return safe[Math.floor(Math.random() * safe.length)];
+    if (safe.length) return pickFrom(safe);
   }
   // more simultaneous targets than starting letters: give up on uniqueness
-  return tiers[t][Math.floor(Math.random() * tiers[t].length)];
+  return pickFrom(tiers[t]);
 }
