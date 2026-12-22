@@ -5,6 +5,7 @@ import { LANGS, LANG_ORDER, THEME_ORDER, themeLabel, wordCount, configureWords }
 import { KINDS, PICKUPS, STAGES } from './levels.js';
 import { MODE_ORDER } from './modes.js';
 import { today } from './rng.js';
+import { NORMAL, ELEVEN } from './dial.js';
 import { tr, num, translatePage } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,12 +38,13 @@ const BOOT_LINES = [
 export function loadSettings() {
   // people who told their system to hold still get the calm version unasked
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const s = { mode: 'campaign', startStage: 0, speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
+  const s = { mode: 'campaign', startStage: 0, dial: NORMAL, speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
   try { Object.assign(s, JSON.parse(localStorage.getItem('tod-settings') || '{}')); } catch { /* defaults */ }
   if (!LANGS[s.lang]) s.lang = 'en';
   if (!THEME_ORDER.includes(s.theme)) s.theme = 'horror';
   if (!MODE_ORDER.includes(s.mode)) s.mode = 'campaign';
   if (!STAGES[s.startStage]) s.startStage = 0;
+  if (!(s.dial >= 1 && s.dial <= ELEVEN)) s.dial = NORMAL;
   if (!(s.volume >= 0 && s.volume <= 1)) s.volume = 1;
   return s;
 }
@@ -82,6 +84,7 @@ export class Attract {
     this.rows = [
       { key: 'mode', label: 'setMode', fmt: (v) => modeLabel(this.game.settings.lang, v), step: (v, d) => cycle(MODE_ORDER, v, d) },
       { key: 'startStage', label: 'setStart', hide: () => this.game.settings.mode !== 'campaign', fmt: (v) => this.tr('stage', v + 1), step: (v, d) => cycle([...STAGES.keys()], v, d) },
+      { key: 'dial', label: 'setDial', hide: fixed, fmt: (v) => (v === ELEVEN ? `<b class="eleven">${v}</b>` : v), step: (v, d) => Math.min(ELEVEN, Math.max(1, v + d)) },
       { key: 'speed', label: 'setSpeed', hide: fixed, fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
       { key: 'horde', label: 'setHorde', hide: fixed, fmt: (v) => Math.round(v * 100) + '%',
@@ -147,6 +150,10 @@ export class Attract {
     s[r.key] = r.step(s[r.key], d);
     if (r.key === 'mode') this.freshScore = -1; // that was another table
     this.game.sfx.tick();
+    if (r.key === 'dial' && d > 0 && s.dial === ELEVEN) {
+      this.game.sfx.stab();
+      this.game.announcer.say(s.lang === 'de' ? 'Dieser hier geht bis elf.' : 'This one goes to eleven.');
+    }
     this.applySettings();
   }
 

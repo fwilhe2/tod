@@ -451,6 +451,7 @@ export function buildWorld(scene, sfx, renderer) {
   let t = 0;
   return {
     mirror,
+    storm: false, // whatever the district's own weather is
     calm: false, // steady lamps, and lightning that glows instead of strobing
     strike() { nextStrike = 0; },
     renderReflection(camera) {
@@ -474,7 +475,7 @@ export function buildWorld(scene, sfx, renderer) {
       const mk = 1 - Math.exp(-dt * 0.8);
       cur.fog += (mood.fog - cur.fog) * mk;
       cur.hemi += (mood.hemi - cur.hemi) * mk;
-      cur.rain += (mood.rain - cur.rain) * mk;
+      cur.rain += ((this.storm ? Math.max(mood.rain, 0.62) : mood.rain) - cur.rain) * mk;
       cur.flickerAll += (mood.flickerAll - cur.flickerAll) * mk;
       cur.cloud += (mood.cloud - cur.cloud) * mk;
       cur.mist += (mood.mist - cur.mist) * mk;
@@ -579,7 +580,7 @@ export function buildWorld(scene, sfx, renderer) {
       nextStrike -= dt;
       if (nextStrike <= 0) {
         strike = 1;
-        nextStrike = rand(mood.bolt[0], mood.bolt[1]);
+        nextStrike = this.storm ? rand(2, 5) : rand(mood.bolt[0], mood.bolt[1]);
         // most strikes fork down visibly behind the rooftops; some are sheet lightning
         if (Math.random() < 0.65) { buildBolt(camPos); boltMesh.visible = true; }
         else { boltDir.set(rand(-60, 60), 80, -rand(30, 90)).normalize(); boltMesh.visible = false; }

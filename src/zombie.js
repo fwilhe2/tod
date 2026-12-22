@@ -65,6 +65,7 @@ export class Zombie {
     this.kind = this.isBoss ? 'boss' : opts.kind ?? 'walker';
     this.special = opts.special ?? null; // 'coffee': amber-eyed barista ghoul, heals on kill
     this.progress = 0;
+    this.rank = 0;       // how many ghouls are closer to the player
     this.speed = speed;
     this.pace = speed; // what it currently manages
     this.state = 'walk'; // walk | rise | trip | attack | grab | knock | dying | idle | stagger | throw
@@ -695,7 +696,7 @@ export class Zombie {
     }
 
     this.label.position.y += (this.labelHeight() - this.label.position.y) * (1 - Math.exp(-dt * 5));
-    if (!this.isBoss) this.corpse.detail(dist < (this.corpse.near ? 9 : 8));
+    if (!this.isBoss) this.corpse.detail(dist < (this.corpse.near ? 9 : 8) && this.rank < 5, this.rank < 8);
 
     // everything above moves the ghoul; its limbs keep up on their own
     const eyes = 1.75 * RIG * this.scale;

@@ -129,6 +129,7 @@ export class Corpse {
     this.flesh = own(fleshMaterial(look.skin, SKIN_TEX, { ...shared, bloody: look.bloody }));
     this.hard = own(rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32 }), rim * 0.4, rimColor));
     this.near = true;
+    this.shadows = true;
     this.layer([build, 'body'], this.flesh);
     this.layer([build, 'head', face], this.flesh);
     this.layer([build, 'hard', face], this.hard, false);
@@ -162,11 +163,15 @@ export class Corpse {
     const mesh = this.skinned(geometry, material, this.skeleton, WHOLE);
     mesh.castShadow = shadow;
     this.root.add(mesh);
-    this.layers.push({ key, geometry, far: far ?? geometry, material, mesh });
+    this.layers.push({ key, geometry, far: far ?? geometry, material, mesh, shadow });
   }
 
-  // swap to simpler meshes for ghouls that are far off
-  detail(near) {
+  // swap to simpler meshes for ghouls that are far off, or one too many
+  detail(near, shadows = true) {
+    if (shadows !== this.shadows) {
+      this.shadows = shadows;
+      for (const { mesh, shadow } of this.layers) mesh.castShadow = shadow && shadows;
+    }
     if (near === this.near) return;
     this.near = near;
     for (const { mesh, geometry, far } of this.layers) mesh.geometry = near ? geometry : far;
