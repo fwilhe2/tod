@@ -3,7 +3,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIGHTS } from '../../src/levels.js';
 import { endings } from '../../src/words.js';
-import { $, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
+import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
 // the game may only use browser timers for cosmetics, never for rules
 mock.timers.enable({ apis: ['setTimeout'] });
@@ -178,4 +178,23 @@ test('an empty street does not stay empty for long', () => {
   type(g, 'crypt');
   step(g, 0.5);
   assert.ok(g.ghouls().some((z) => z.state !== 'dying'));
+});
+
+test('losing focus pauses a fight, and only a fight', () => {
+  const g = newGame();
+  emit('blur');
+  assert.equal(g.state, 'title');
+  startPlaying(g);
+  emit('blur');
+  assert.equal(g.state, 'pause');
+  emit('blur');
+  press(g, 'Escape');
+  assert.equal(g.state, 'playing');
+});
+
+test('the demo carries on when nobody is looking', () => {
+  const g = newGame();
+  g.startDemo();
+  emit('blur');
+  assert.notEqual(g.state, 'pause');
 });

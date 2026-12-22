@@ -160,6 +160,9 @@ export class Game {
     this.attract = new Attract(this);
 
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // typing into another window doesn't stop a ghoul
+    window.addEventListener('blur', () => this.pause());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
   }
 
   get fight() { return FIGHTS[this.fightIdx]; }
@@ -172,6 +175,19 @@ export class Game {
   setState(s) {
     this.state = s;
     this.stateT = 0;
+  }
+
+  pause() {
+    if (this.demo || !['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro'].includes(this.state)) return;
+    this.pausedFrom = { state: this.state, stateT: this.stateT };
+    this.showScreen('pause');
+    this.setState('pause');
+  }
+
+  resume() {
+    this.showScreen(null);
+    // pick the state up where it was: some of them run on stateT
+    Object.assign(this, this.pausedFrom);
   }
 
   // Run fn in a moment. Unlike setTimeout this stops while the game is paused
@@ -606,15 +622,8 @@ export class Game {
     if (this.state === 'title') { this.attract.key(e); return; }
 
     if (e.key === 'Escape') {
-      if (this.state === 'pause') {
-        this.showScreen(null);
-        // pick the state up where it was: some of them run on stateT
-        Object.assign(this, this.pausedFrom);
-      } else if (['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro'].includes(this.state)) {
-        this.pausedFrom = { state: this.state, stateT: this.stateT };
-        this.showScreen('pause');
-        this.setState('pause');
-      }
+      if (this.state === 'pause') this.resume();
+      else this.pause();
       return;
     }
 
