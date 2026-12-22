@@ -28,32 +28,38 @@ function frameOf(build) {
   });
 }
 
+const FAR = 1.75; // triangles this much larger do for ghouls down the street
 const PARTS = {
-  body: ({ b, J, clay }) => buildBody(b, J, clay),
-  head: ({ b, J, clay }, face) => buildHead(b, J, headField(b, J, clay, FACES[face])),
-  hard: ({ b, J }, face) => buildHard(b, J, FACES[face]),
-  eyes: ({ b, J }, face) => buildEyes(b, J, FACES[face]),
-  hair: ({ b, J, clay }, face, cut) => buildHair(b, J, headField(b, J, clay, FACES[face]).at, HAIRCUTS[cut]),
-  shirt: ({ b, J, clay }) => buildShirt(b, J, clay),
-  vest: ({ b, J, clay }) => buildShirt(b, J, clay, { kind: 'vest' }),
-  crop: ({ b, J, clay }) => buildShirt(b, J, clay, { length: -0.16 }),
-  coat: ({ b, J, clay }) => buildShirt(b, J, clay, { length: 0.12 }),
-  trousers: ({ b, J, clay }) => buildTrousers(b, J, clay),
-  shoes: ({ b, J }) => buildShoes(b, J),
+  body: ({ b, J, clay }, coarse) => buildBody(coarse > 1 ? { ...b, ribs: 0 } : b, J, clay, coarse),
+  head: ({ b, J, clay }, coarse, face) => buildHead(b, J, headField(b, J, clay, FACES[face]), coarse),
+  hard: ({ b, J }, _, face) => buildHard(b, J, FACES[face]),
+  eyes: ({ b, J }, _, face) => buildEyes(b, J, FACES[face]),
+  hair: ({ b, J, clay }, _, face, cut) => buildHair(b, J, headField(b, J, clay, FACES[face]).at, HAIRCUTS[cut]),
+  shirt: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse }),
+  vest: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse, kind: 'vest' }),
+  crop: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse, length: -0.16 }),
+  coat: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse, length: 0.12 }),
+  trousers: ({ b, J, clay }, coarse) => buildTrousers(b, J, clay, coarse),
+  shoes: ({ b, J }, coarse) => buildShoes(b, J, coarse),
   tie: ({ b, J, clay }) => buildTie(b, J, clay),
 };
 const partKey = (build, part, ...more) => [build, part, ...more].join(' ');
-const partOf = (build, part, ...more) => once(partKey(build, part, ...more), () => PARTS[part](frameOf(build), ...more));
+const partOf = (build, part, ...more) => once(partKey(build, part, ...more), () => PARTS[part](frameOf(build), 1, ...more));
+const HAS_FAR = new Set(['body', 'head', 'shirt', 'vest', 'crop', 'coat', 'trousers', 'shoes']);
+const farPartOf = (build, part, ...more) => (HAS_FAR.has(part)
+  ? once(`${partKey(build, part, ...more)} far`, () => PARTS[part](frameOf(build), FAR, ...more)) : partOf(build, part, ...more));
 
 // Sculpting takes a while. Everything an ordinary night needs, in small steps,
 // to be done while the title is up; what is missing is made when it's needed.
 export function chores() {
   const list = [];
+  const both = (...part) => list.push(() => partOf(...part), () => farPartOf(...part));
   for (const build of Object.keys(BUILDS)) {
     list.push(() => frameOf(build));
-    for (const part of ['body', build === 'brute' ? 'vest' : build === 'bloater' ? 'crop' : 'shirt', 'trousers', 'shoes', 'tie']) list.push(() => partOf(build, part));
+    if (build === 'normal') list.push(() => partOf(build, 'coat'));
+    for (const part of ['body', build === 'brute' ? 'vest' : build === 'bloater' ? 'crop' : 'shirt', 'trousers', 'shoes', 'tie']) both(build, part);
     for (const face of FACES_OF[build]) {
-      for (const part of ['head', 'hard', 'eyes']) list.push(() => partOf(build, part, face));
+      for (const part of ['head', 'hard', 'eyes']) both(build, part, face);
       if (build !== 'brute') HAIRCUTS.forEach((_, cut) => list.push(() => partOf(build, 'hair', face, cut)));
     }
   }
@@ -96,6 +102,7 @@ const stumpGeometry = () => once('stump', () => {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const IDENTITY = new THREE.Matrix4();
+const WHOLE = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 2.1), PIECE = new THREE.Sphere(new THREE.Vector3(), 0.7);
 
 export class Corpse {
   // look: { build, face, skin, shirt: { part, color, ...cloth options } | null,
@@ -121,10 +128,11 @@ export class Corpse {
     const shared = { rim, rimColor, seed: this.seed, wounds: this.wounds };
     this.flesh = own(fleshMaterial(look.skin, SKIN_TEX, { ...shared, bloody: look.bloody }));
     this.hard = own(rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32 }), rim * 0.4, rimColor));
-    this.layer(partKey(build, 'body'), partOf(build, 'body'), this.flesh);
-    this.layer(partKey(build, 'head', face), partOf(build, 'head', face), this.flesh);
-    this.layer(partKey(build, 'hard', face), partOf(build, 'hard', face), this.hard, false);
-    if (look.eyes) this.layer(partKey(build, 'eyes', face), partOf(build, 'eyes', face), look.eyes, false);
+    this.near = true;
+    this.layer([build, 'body'], this.flesh);
+    this.layer([build, 'head', face], this.flesh);
+    this.layer([build, 'hard', face], this.hard, false);
+    if (look.eyes) this.layer([build, 'eyes', face], look.eyes, false);
     for (const garment of [look.shirt, look.trousers, look.shoes, look.tie]) if (garment) this.wear(garment, shared);
     if (look.hair) {
       const mat = own(rimmed(new THREE.MeshStandardMaterial({ color: look.hair.color, vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), 0.1, rimColor));
@@ -134,31 +142,40 @@ export class Corpse {
 
   wear({ part, color, ...options }, shared) {
     const mat = this.own(clothMaterial(color, CLOTH_TEX, { ...shared, rim: shared.rim * 0.7, ...options }));
-    this.layer(partKey(this.look.build, part), partOf(this.look.build, part), mat, part !== 'tie');
+    this.layer([this.look.build, part], mat, part !== 'tie' && part !== 'shoes');
     return mat;
   }
 
   // a flat piece laid over the shirt; see drape()
   lay(name, material, shape, options) {
     const { b, J, clay } = this.frame, key = partKey(this.look.build, name);
-    this.layer(key, once(key, () => drape(J, shirtField(b, J, clay), shape, options)), material, false);
+    this.show(key, once(key, () => drape(J, shirtField(b, J, clay), shape, options)), null, material, false);
   }
 
   clothMaterial(color, options = {}) {
     return this.own(clothMaterial(color, CLOTH_TEX, { rim: 0.14, rimColor: this.look.rimColor, seed: this.seed, holes: 0, ...options }));
   }
 
-  layer(key, geometry, material, shadow = true) {
-    const mesh = this.skinned(geometry, material, this.skeleton);
+  layer(part, material, shadow = true) { this.show(partKey(...part), partOf(...part), farPartOf(...part), material, shadow); }
+
+  show(key, geometry, far, material, shadow) {
+    const mesh = this.skinned(geometry, material, this.skeleton, WHOLE);
     mesh.castShadow = shadow;
     this.root.add(mesh);
-    this.layers.push({ key, geometry, material, mesh });
+    this.layers.push({ key, geometry, far: far ?? geometry, material, mesh });
   }
 
-  skinned(geometry, material, skeleton) {
+  // swap to simpler meshes for ghouls that are far off
+  detail(near) {
+    if (near === this.near) return;
+    this.near = near;
+    for (const { mesh, geometry, far } of this.layers) mesh.geometry = near ? geometry : far;
+  }
+
+  skinned(geometry, material, skeleton, reach) {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.bind(skeleton, IDENTITY);
-    mesh.frustumCulled = false; // the bones know where it is, the mesh does not
+    mesh.boundingSphere = reach; // generous, whatever the pose: lamps skip who they cannot see
     return mesh;
   }
 
@@ -228,7 +245,7 @@ export class Corpse {
       for (const { key, geometry, material, mesh } of this.layers) {
         const piece = once(`${key} / ${going.join()}`, () => cutOut(geometry, ids));
         if (!piece) continue;
-        const part = this.skinned(piece, material, skeleton);
+        const part = this.skinned(piece, material, skeleton, PIECE);
         part.castShadow = mesh.castShadow;
         limb.add(part);
       }

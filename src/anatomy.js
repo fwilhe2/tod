@@ -374,14 +374,15 @@ function livor(J, p) {
 // where the finer mesh of the head takes over from the body
 const collarOf = (J) => J.neck[1] + 0.045;
 
-// the skin of one body type up to the neck; body is its sculptBody()
-export function buildBody(b, J, body) {
+// the skin of one body type up to the neck; body is its sculptBody(), and
+// coarse the factor by which triangles are larger than up close
+export function buildBody(b, J, body, coarse = 1) {
   const skin = new Skin({ gore: 1 });
   const byBone = nearestBones(boneCapsules(J));
   const wide = J.hand1[0] + 0.05, deep = 0.17 + (b.belly ? b.belly + b.bellyOut : 0);
   const collar = collarOf(J);
   const torso = (x, y, z) => Math.max(body(x, y, z), y - collar);
-  skin.add(surface(torso, { min: [-wide, J.foot1[1] - 0.03, -0.2], max: [wide, collar + 0.03, deep] }, 0.02), {
+  skin.add(surface(torso, { min: [-wide, J.foot1[1] - 0.03, -0.2], max: [wide, collar + 0.03, deep] }, 0.024 * coarse), {
     bones: byBone,
     paint: (p, n) => {
       const armOut = smooth(J.elbow1[0], J.hand1[0], Math.abs(p[0]));
@@ -399,7 +400,7 @@ export function buildBody(b, J, body) {
   const handMesh = surface(handField, {
     min: [J.hand1[0] - 0.05 * arm, J.hand1[1] - 0.19 * arm, J.hand1[2] - 0.06 * arm],
     max: [J.hand1[0] + 0.17 * arm, J.hand1[1] + 0.03 * arm, J.hand1[2] + 0.08 * arm],
-  }, 0.0074 * arm);
+  }, 0.0084 * arm * Math.min(coarse, 1.4));
   for (const [i, mirror] of [[1, false], [0, true]]) {
     const tipOf = (p) => ((Math.abs(p[0]) - J.hand1[0]) * sn - (p[1] - J.hand1[1]) * c) / arm; // metres past the wrist
     skin.add(handMesh, {
@@ -422,7 +423,7 @@ export function buildBody(b, J, body) {
   const footMesh = surface(footField, {
     min: [J.foot1[0] - 0.06 * size, -0.02 - 0.03 * size, J.foot1[2] - 0.09 * size],
     max: [J.foot1[0] + 0.07 * size, 0.085 + 0.04 * size, J.foot1[2] + 0.16 * size],
-  }, 0.011 * size);
+  }, 0.013 * size * coarse);
   for (const [i, mirror] of [[1, false], [0, true]]) {
     skin.add(footMesh, {
       mirror,
@@ -461,11 +462,11 @@ export function headField(b, J, body, face) {
   return { at, jawness };
 }
 
-export function buildHead(b, J, { at: headAt, jawness }) {
+export function buildHead(b, J, { at: headAt, jawness }, coarse = 1) {
   const skin = new Skin({ gore: 1 }), collar = collarOf(J), H = headScale(b);
   const [hx, hy, hz] = J.head;
   const local = (x, y, z) => [(x - hx) / H, (y - hy) / H, (z - hz) / H];
-  const headMesh = surface(headAt, { min: [-0.105 * H, collar - 0.012, hz - 0.125 * H], max: [0.105 * H, hy + 0.215 * H, hz + 0.125 * H] }, 0.0082);
+  const headMesh = surface(headAt, { min: [-0.105 * H, collar - 0.012, hz - 0.125 * H], max: [0.105 * H, hy + 0.215 * H, hz + 0.125 * H] }, 0.009 * coarse);
   skin.add(headMesh, {
     bones: (p) => {
       const q = local(...p);

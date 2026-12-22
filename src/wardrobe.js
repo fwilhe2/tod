@@ -77,11 +77,11 @@ export function shirtField(b, J, body) {
 }
 
 // kind: 'shirt' | 'vest' (hi-vis over a shirt)
-export function buildShirt(b, J, body, { kind = 'shirt', length = 0 } = {}) {
+export function buildShirt(b, J, body, { kind = 'shirt', length = 0, coarse = 1 } = {}) {
   const field = shirtField(b, J, body), y = (v) => v + J.up;
   const wide = J.hand1[0] + 0.05, front = 0.2 + (b.belly ? b.belly + b.bellyOut : 0);
   const sleeve = J.upperArm + J.forearm * 0.86, hemY = y(0.9 - length);
-  return sew(J, field, { min: [-wide, hemY - 0.1, -0.23], max: [wide, y(1.59), front] }, 0.021, (p, bones) => {
+  return sew(J, field, { min: [-wide, hemY - 0.1, -0.23], max: [wide, y(1.59), front] }, 0.0245 * coarse, (p, bones) => {
     const total = bones.reduce((sum, [, w]) => sum + w, 0);
     const arm = smooth(0.25, 0.75, bones.reduce((sum, [id, w]) => sum + (armBones.has(id) ? w : 0), 0) / total);
     const neck = y(1.55) - p[1] - p[2] * 0.4 + FRAY; // the collar is finished: it does not fray
@@ -96,7 +96,7 @@ export function buildShirt(b, J, body, { kind = 'shirt', length = 0 } = {}) {
   });
 }
 
-export function buildTrousers(b, J, body) {
+export function buildTrousers(b, J, body, coarse = 1) {
   const s = new Sculpt(), y = (v) => v + J.up, L = b.legs;
   const { hip1: hip, knee1: knee, foot1: ankle } = J;
   s.ball([0, y(0.965), -0.004], [0.158 * b.hips, 0.11, 0.115 * b.hips], 0);
@@ -118,7 +118,7 @@ export function buildTrousers(b, J, body) {
   // a paunch hangs over the belt
   const wide = ankle[0] + 0.13 * L, end = ankle[1] - 0.055;
   const beltAt = (z) => y(1.03) - smooth(-0.1, 0.1, z) * Math.min(0.13, b.belly * 0.75);
-  return sew(J, field, { min: [-wide, 0, -0.24], max: [wide, y(1.08), 0.22 + b.bellyOut] }, 0.021, (p) => {
+  return sew(J, field, { min: [-wide, 0, -0.24], max: [wide, y(1.08), 0.22 + b.bellyOut] }, 0.026 * coarse, (p) => {
     const trunk = smooth(hip[1] - 0.17, hip[1] - 0.06, p[1]), waist = beltAt(p[2]);
     return {
       hem: lerp(p[1] - end, waist - p[1] + FRAY, trunk), // belted: no fraying at the top
@@ -129,7 +129,7 @@ export function buildTrousers(b, J, body) {
 }
 
 // worn-out leather shoes
-export function buildShoes(b, J) {
+export function buildShoes(b, J, coarse = 1) {
   const s = new Sculpt(), size = lerp(1, b.legs, 0.4) * 1.05;
   s.cone([0, 0.03, -0.004], [0, -0.03, -0.012], 0.041, 0.041, 0);
   s.ball([0, -0.05, -0.036], [0.038, 0.036, 0.042], 0.02);
@@ -140,7 +140,7 @@ export function buildShoes(b, J) {
   const [fx, , fz] = J.foot1;
   const field = (x, y, z) => s.at((Math.abs(x) - fx) / size, y / size - 0.085, (z - fz) / size) * size;
   const byFoot = (p) => { const i = p[0] > 0 ? 1 : 0, up = smooth(0.1, 0.14, p[1]); return [[BONE_ID[`foot${i}`], 1 - up], [BONE_ID[`knee${i}`], up]]; };
-  const mesh = surface(field, { min: [-fx - 0.07 * size, -0.03, fz - 0.1 * size], max: [fx + 0.07 * size, 0.17, fz + 0.19 * size] }, 0.0125);
+  const mesh = surface(field, { min: [-fx - 0.07 * size, -0.03, fz - 0.1 * size], max: [fx + 0.07 * size, 0.17, fz + 0.19 * size] }, 0.016 * coarse);
   const skin = new Skin({ hem: 1, zone: 3 });
   skin.add(mesh, {
     bones: byFoot,
@@ -195,7 +195,7 @@ export function buildTie(b, J, body) {
 
 // Lank strands that run down the skull and then hang. Rigid: they belong to
 // the head. length 0..1; bald is the part of the scalp that has gone.
-export function buildHair(b, J, skull, { length = 0.5, count = 320, bald = 0.3 } = {}, random = Math.random) {
+export function buildHair(b, J, skull, { length = 0.5, count = 240, bald = 0.3 } = {}, random = Math.random) {
   const H = headScale(b), positions = [], normals = [], index = [], colors = [];
   const at = (x, y, z) => skull((x) * H + J.head[0], y * H + J.head[1], z * H + J.head[2]) / H;
   const patch = random() * 50;
@@ -212,7 +212,7 @@ export function buildHair(b, J, skull, { length = 0.5, count = 320, bald = 0.3 }
     };
     const press = (q, gap) => { const d = at(...q) - gap; if (d < 0 || gap < 0.004) { const g = slopeAt(q); return q.map((v, k) => v - g[k] * d); } return q; };
     p = press(press(p, 0.001), 0.001);
-    const steps = 7, len = lerp(0.03, 0.2, length) * lerp(0.6, 1.3, random()), w = lerp(0.0016, 0.0042, random());
+    const steps = 5, len = lerp(0.03, 0.2, length) * lerp(0.6, 1.3, random()), w = lerp(0.0016, 0.0042, random());
     const comb = [Math.sin(a) * 0.55 + (random() - 0.5) * 0.7, -0.9, Math.cos(a) * 0.4 - 0.45 + (random() - 0.5) * 0.5];
     const dark = lerp(0.45, 1, random());
     const base = positions.length / 3;

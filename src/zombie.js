@@ -634,6 +634,8 @@ export class Zombie {
         break;
     }
 
+    if (!this.isBoss) this.corpse.detail(dist < (this.corpse.near ? 9 : 8));
+
     // everything above moves the ghoul; its limbs keep up on their own
     const eyes = 1.75 * RIG * this.scale;
     const look = Math.atan2((this.crawl ? 0.45 : eyes) - camPos.y, Math.max(dist, 1.5));

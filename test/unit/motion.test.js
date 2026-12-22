@@ -118,3 +118,21 @@ test('limbs come off once, as a piece of the body, and leave a stump', () => {
   assert.ok(z.headless);
   assert.equal(z.decapitate(), null);
 });
+
+test('a body never leaves the sphere it is culled by', () => {
+  const at = new THREE.Vector3();
+  for (const kind of KINDS) for (let n = 0; n < 3; n++) {
+    const z = ghoul(kind, -8);
+    const sphere = z.corpse.layers[0].mesh.boundingSphere;
+    const check = () => {
+      z.group.updateMatrixWorld(true);
+      for (const bone of Object.values(z.corpse.bones)) {
+        z.corpse.root.worldToLocal(bone.getWorldPosition(at));
+        assert.ok(at.distanceTo(sphere.center) < sphere.radius - 0.12, `${kind} ${bone.name} while ${z.state}`);
+      }
+    };
+    follow(z, 60 * 8, (event) => { if (event === 'strike') z.knockback(); check(); });
+    z.die();
+    follow(z, 110, check);
+  }
+});
