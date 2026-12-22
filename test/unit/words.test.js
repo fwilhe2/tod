@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { configureWords, practiseLetters, pickWord, wordCount, typed, bossText, question, themeLabel, TIER_COUNT } from '../../src/words.js';
+import { LANGS, jumble, configureWords, practiseLetters, pickWord, wordCount, typed, bossText, question, themeLabel, TIER_COUNT } from '../../src/words.js';
 
 afterEach(() => {
   configureWords({ lang: 'en', theme: 'horror', umlauts: true });
@@ -66,4 +66,25 @@ test('words with letters to practise come up more often, but not only those', ()
   const practising = share();
   assert.ok(practising > usual * 1.8, `${usual} -> ${practising}`);
   assert.ok(practising < 0.9);
+});
+
+test('words picked backwards are real words, and clash with nobody either', () => {
+  configureWords({ lang: 'en', theme: 'horror' });
+  const inUse = [];
+  for (let i = 0; i < 12; i++) {
+    const w = pickWord(1, inUse, Math.random, { backwards: true });
+    assert.ok(LANGS.en.themes.horror.tiers.flat().includes([...w].reverse().join('')), w);
+    assert.ok(!inUse.some((u) => u[0] === w[0]), `${w} against ${inUse}`);
+    inUse.push(w);
+  }
+});
+
+test('a jumbled word keeps its letters, its first one in place', () => {
+  for (const w of ['crypt', 'eyeball', 'soggy loafers', 'ab']) for (let i = 0; i < 20; i++) {
+    const j = jumble(w);
+    assert.equal(j[0], w[0]);
+    assert.deepEqual([...j].sort(), [...w].sort());
+    assert.equal(j.indexOf(' '), w.indexOf(' '));
+    if (w.length > 2) assert.notEqual(j, w);
+  }
 });

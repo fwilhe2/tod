@@ -6,10 +6,18 @@ const LABEL_FONT = 'bold 56px "Courier New", ui-monospace, monospace';
 // Floating word tag: a dark glass pill with the word, typed letters burning
 // amber. Shared by ghouls, power-up canisters and boss projectiles.
 // accent: border colour for untargeted tags that need to stand out.
+//
+// Some words are harder to read than others:
+//   backwards — typed from the last letter on screen to the first
+//   fade — 0..1, how far the letters have gone, last ones first
+//   jumble — what a scream makes of the word, as long as nobody aims at it
 export class WordLabel {
   constructor(word, accent = null) {
     this.accent = accent;
     this.danger = false;
+    this.backwards = false;
+    this.fade = 0;
+    this.jumble = null;
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.canvas);
@@ -36,6 +44,19 @@ export class WordLabel {
     }
     this.baseW = w / 90;
     this.draw(0, false);
+  }
+
+  // The letters as they appear, left to right. `word` is always what has to be
+  // typed, in that order.
+  glyphs(progress, targeted) {
+    const { word } = this, n = word.length;
+    const shown = this.jumble?.length === n && !targeted && !progress ? this.jumble : word;
+    const list = [...shown].map((ch, i) => ({
+      ch, done: i < progress,
+      // the first letter stays, or there would be nothing to aim at
+      alpha: i < progress || (i === 0 && !targeted) ? 1 : Math.min(1, Math.max(0, n - i - this.fade * n)),
+    }));
+    return this.backwards ? list.reverse() : list;
   }
 
   draw(progress, targeted) {
@@ -68,26 +89,38 @@ export class WordLabel {
     c.font = LABEL_FONT;
     c.textBaseline = 'middle';
     c.lineJoin = 'round';
-    const done = this.word.slice(0, progress);
-    const todo = this.word.slice(progress);
-    const ty = y0 + bh / 2 + 3;
+    const ty = y0 + bh / 2 + 3, glyphs = this.glyphs(progress, targeted);
     let x = 24;
-    c.shadowColor = 'rgba(255,170,60,1)';
-    c.shadowBlur = 14;
-    c.fillStyle = '#ffd890';
-    c.fillText(done, x, ty);
-    x += c.measureText(done).width;
-    c.shadowBlur = 0;
     c.lineWidth = 6;
     c.strokeStyle = 'rgba(0,0,0,0.85)';
-    c.strokeText(todo, x, ty);
-    c.fillStyle = targeted ? '#ffffff' : '#dfe4ea';
-    c.fillText(todo, x, ty);
+    c.shadowColor = 'rgba(255,170,60,1)';
+    for (const { ch, done, alpha } of glyphs) {
+      c.globalAlpha = alpha;
+      c.shadowBlur = done ? 14 : 0;
+      if (!done) c.strokeText(ch, x, ty);
+      c.fillStyle = done ? '#ffd890' : targeted ? '#ffffff' : '#dfe4ea';
+      c.fillText(ch, x, ty);
+      x += c.measureText(ch).width;
+    }
+    c.globalAlpha = 1;
+    c.shadowBlur = 0;
+    if (this.backwards) { // which way it goes
+      c.fillStyle = targeted ? '#ffd890' : 'rgba(150,190,255,0.9)';
+      c.beginPath();
+      c.moveTo(W - 19, y0 + bh / 2); c.lineTo(W - 9, y0 + bh / 2 - 8); c.lineTo(W - 9, y0 + bh / 2 + 8);
+      c.fill();
+    }
     this.tex.needsUpdate = true;
   }
 
   // how much light there is to read by, 0..1
   dim(k) { this.sprite.material.color.setHex(0xb8b8b8).multiplyScalar(k); }
+
+  // the same letters for the line at the bottom of the screen
+  html(progress) {
+    return this.glyphs(progress, true).map(({ ch, done, alpha }) =>
+      `<span class="${done ? 'done' : 'todo'}"${alpha < 1 ? ` style="opacity:${alpha.toFixed(2)}"` : ''}>${ch}</span>`).join('');
+  }
 
   dispose() {
     this.tex.dispose();

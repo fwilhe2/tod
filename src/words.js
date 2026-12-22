@@ -83,20 +83,38 @@ export function wordCount() { return tiers.reduce((n, t) => n + t.length, 0); }
 //
 // The first roll that fits wins, so with seeded dice the choice only depends
 // on what else is on the street when a word would really clash.
-export function pickWord(tier, inUse, rng = Math.random) {
+//
+// backwards: returns a word spelled from its end, as it has to be typed.
+export function pickWord(tier, inUse, rng = Math.random, { backwards = false } = {}) {
+  const spell = (w) => (backwards ? [...w].reverse().join('') : w);
   const t = Math.max(0, Math.min(tier, TIER_COUNT - 1));
   const used = new Set(inUse);
   const firsts = new Set(inUse.map((w) => w[0]));
   const tierOrder = [t, t - 1, t + 1, t - 2, t + 2, t - 3, t + 3]
     .filter((i, idx, arr) => i >= 0 && i < TIER_COUNT && arr.indexOf(i) === idx);
   for (let tries = 0; tries < 8; tries++) {
-    const w = pickFrom(tiers[t], rng);
+    const w = spell(pickFrom(tiers[t], rng));
     if (!used.has(w) && !firsts.has(w[0])) return w;
   }
   for (const ti of tierOrder) {
-    const safe = tiers[ti].filter((w) => !used.has(w) && !firsts.has(w[0]));
-    if (safe.length) return pickFrom(safe, rng);
+    const safe = tiers[ti].filter((w) => !used.has(spell(w)) && !firsts.has(spell(w)[0]));
+    if (safe.length) return spell(pickFrom(safe, rng));
   }
   // more simultaneous targets than starting letters: give up on uniqueness
-  return pickFrom(tiers[t], rng);
+  return spell(pickFrom(tiers[t], rng));
+}
+
+// The letters of a word in disorder. The first stays where it is, and so do
+// spaces.
+export function jumble(word, rng = Math.random) {
+  const at = [...word].map((_, i) => i).slice(1).filter((i) => word[i] !== ' ');
+  if (new Set(at.map((i) => word[i])).size < 2) return word; // nothing to mix up
+  const out = [...word];
+  do {
+    for (let i = at.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [out[at[i]], out[at[j]]] = [out[at[j]], out[at[i]]];
+    }
+  } while (out.join('') === word);
+  return out.join('');
 }

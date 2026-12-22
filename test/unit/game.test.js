@@ -5,6 +5,7 @@ import { FIGHTS } from '../../src/levels.js';
 import { loadScores } from '../../src/attract.js';
 import { createRoute } from '../../src/modes.js';
 import { endings } from '../../src/words.js';
+const { Zombie } = await import('../../src/zombie.js');
 import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
 // the game may only use browser timers for cosmetics, never for rules
@@ -233,6 +234,68 @@ test('the power fails for the middle of the wave, and comes back', () => {
   assert.ok(lit[0] && lit.at(-1));
   assert.ok(lit.filter((on) => !on).length >= 4);
   assert.equal(lit.join().split('true,false').length, 2, 'once, not on and off');
+});
+
+// put one of a certain kind on the street
+function send(g, kind, word, x = 0, d = 20) {
+  const z = new Zombie(word, x, g.baseZ - d, 0.8, { kind });
+  g.scene.add(z.group);
+  g.zombies.push(z);
+  return z;
+}
+const shownOn = (z, targeted = false) => z.wl.glyphs(z.progress, targeted).map((l) => l.ch).join('');
+
+test('a screamer scrambles everyone else\'s word until she is silenced', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  const other = onlyGhoul(g, 'graveyard');
+  const her = send(g, 'screamer', 'shroud', 2, 15.5);
+  assert.equal(shownOn(other), 'graveyard');
+  for (let i = 0; i < 200 && her.state !== 'scream'; i++) step(g, 1 / 30);
+  step(g, 0.2);
+  assert.notEqual(shownOn(other), 'graveyard');
+  assert.equal(shownOn(other)[0], 'g');
+  assert.equal(shownOn(her), 'shroud');
+  type(g, 'gr');
+  assert.equal(shownOn(other, true), 'graveyard', 'aimed at, it can be read');
+  press(g, 'Backspace');
+  type(g, 'shroud');
+  step(g, 0.1);
+  assert.equal(shownOn(other), 'graveyard');
+});
+
+test('a ghost\'s word fades, comes back for a typo, and can be typed blind', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  onlyGhoul(g, 'x').dead = true;
+  const z = send(g, 'ghost', 'moan', 0, 22);
+  const seen = () => z.wl.glyphs(z.progress, false).filter((l) => l.alpha > 0.5).length;
+  step(g, 0.5);
+  assert.equal(seen(), 4);
+  step(g, 5);
+  assert.equal(seen(), 1, 'only the first letter is left');
+  type(g, 'mx');
+  step(g, 0.1);
+  assert.equal(seen(), 4);
+  step(g, 2);
+  type(g, 'oan');
+  assert.equal(z.state, 'dying');
+});
+
+test('a riot cop\'s word is typed from right to left', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  onlyGhoul(g, 'x').dead = true;
+  const z = send(g, 'riot', 'tpyrc');
+  assert.equal(shownOn(z), 'crypt');
+  type(g, 'tpy');
+  assert.deepEqual(z.wl.glyphs(z.progress, true).map((l) => l.done), [false, false, true, true, true]);
+  assert.equal(z.shield, null, 'two hits and the shield is gone');
+  type(g, 'rc');
+  assert.equal(z.state, 'dying');
 });
 
 test('delayed kills do not leak into the next run', () => {

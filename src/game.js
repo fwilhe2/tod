@@ -4,7 +4,7 @@ import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { Effects } from './effects.js';
 import { Reticle } from './reticle.js';
-import { pickWord, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
+import { pickWord, jumble, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
 import { STAGES, KINDS, PICKUPS } from './levels.js';
@@ -102,6 +102,7 @@ export class Game {
     this.misses = 0;
     this.kills = 0;
     this.keys = new KeyStats(); // letters hit and missed this run
+    this.met = new Set();       // kinds of ghoul seen this run
     this.typeTime = 0;   // real seconds with something to type, for WPM
     this.coffees = 0;    // continues used
     this.nextLife = EXTRA_LIFE_EVERY;
@@ -257,6 +258,7 @@ export class Game {
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;
     this.keys = new KeyStats();
+    this.met = new Set();
     practiseLetters(this.demo || this.mode === 'daily' ? {} : practiceWeights(loadKeys()));
     this.nextLife = EXTRA_LIFE_EVERY;
     this.freezeT = 0; this.doubleT = 0;
@@ -760,6 +762,7 @@ export class Game {
       if (z.progress >= z.word.length) this.killZombie(z);
     } else {
       z.missed = true;
+      z.recall = 0.8; // a ghost lets you look again
       this.keys.miss(z.word[z.progress]);
       this.registerMiss();
       z.drawLabel(true);
@@ -921,8 +924,13 @@ export class Game {
     pts = this.addScore(pts);
     this.kills++;
     this.sfx.kill();
-    this.effects.gore(head, 30, 1.15);
-    this.effects.bloodPool(z.group.position);
+    if (z.thin) { // no blood in this one
+      this.fx.puff(head, { color: 0x9adcff, size: 0.7, grow: 3, ttl: 1.2, opacity: 0.4, additive: true });
+      this.fx.spark(head, 24, 0xa0e8ff, 4);
+    } else {
+      this.effects.gore(head, 30, 1.15);
+      this.effects.bloodPool(z.group.position);
+    }
     this.effects.ring(head);
     this.effects.popup(`+${pts}`, head);
     if (!opts.blast && !z.missed && z.word.length >= 6) {
@@ -944,6 +952,7 @@ export class Game {
       this.sfx.heart();
       this.effects.popup('+♥', head, '#ff5a5a', 'rgba(255,60,60,0.9)');
     }
+    if (z.state === 'scream') this.sfx.hush();
     z.die();
     this.countKill();
     if (z.kind === 'bloater') this.explode(z, opts.chain ?? 0);
@@ -1109,7 +1118,9 @@ export class Game {
     const kind = weighted(f.mix, dice);
     const pace = rand(f.speed[0], f.speed[1], dice);
     const special = dice(), side = dice(), depth = dice(), luck = dice(), nth = dice();
-    const word = pickWord(f.tier + KINDS[kind].tier + this.dial.words, inUse, dice);
+    const backwards = kind === 'riot'; // nobody should have to read whole sentences that way
+    const tier = f.tier + KINDS[kind].tier + this.dial.words;
+    const word = pickWord(backwards ? Math.min(2, tier) : tier, inUse, dice, { backwards });
     const late = f.stage > 0 || f.area > 0;
     const coffee = kind === 'walker' && late && this.hp < MAX_HP && !this.dial.merciless && special < 0.1;
     const riser = kind === 'walker' && !coffee && late && special > 0.7;
@@ -1134,6 +1145,10 @@ export class Game {
     this.zombies.push(z);
     this.spawned++;
     if (kind === 'runner') this.sfx.groan(rand(-0.5, 0.5));
+    if (KINDS[kind].tip && !this.met.has(kind)) { // the first of its kind gets an introduction
+      this.met.add(kind);
+      this.shout(KINDS[kind][this.lang][0], 'cool', KINDS[kind][this.lang][1]);
+    }
   }
 
   spawnPickup() {
@@ -1436,6 +1451,9 @@ export class Game {
     // only the nearest few are worth all their triangles, and a shadow
     this.ghouls().map((z) => ({ z, d: z.group.position.distanceToSquared(this.camera.position) }))
       .sort((a, b) => a.d - b.d).forEach(({ z }, i) => { z.rank = i; });
+    // as long as somebody screams, nobody else can be read
+    const noise = this.zombies.some((z) => z.state === 'scream');
+    for (const z of this.ghouls()) z.garble(noise && z.state !== 'scream' ? z.wl.jumble ?? jumble(z.word) : null);
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       const ev = z.update(dt, this.camera.position, this.grapple && this.grapple.z !== z ? 0.25 : z.state === 'grab' ? 1 : slow); // the others let it eat
@@ -1450,6 +1468,8 @@ export class Game {
         z.trail -= dt;
         if (Math.floor(z.trail * 2.5) !== Math.floor((z.trail + dt) * 2.5)) this.fx.splat(z.group.position, rand(0.35, 0.7));
       }
+      if (ev === 'scream') { this.sfx.scream(); this.shakeT = Math.max(this.shakeT, 0.3); }
+      if (ev === 'wave') this.effects.ring(z.headWorldPos(new THREE.Vector3()), 0xc090ff);
       if (ev === 'splash') this.spawnSplash(z.group.position);
       if (ev === 'launch') this.sfx.whoosh();
       if (ev === 'step' && z.group.position.distanceTo(this.camera.position) < 14) {
@@ -1471,7 +1491,7 @@ export class Game {
           this.post?.splat('hurt');
         } else {
           // in reach: it grabs hold, if it has the hands for it and you are free
-          if (live && !z.crawl && !z.armless && !this.grapple && this.state !== 'advance') this.grapple = new Grapple(this, z);
+          if (live && z.grabs && !this.grapple && this.state !== 'advance') this.grapple = new Grapple(this, z);
           else {
             if (live) this.damagePlayer(z.armless ? 1 : z.damage);
             z.knockback();
@@ -1515,9 +1535,7 @@ export class Game {
   updateTypebar() {
     const z = this.target;
     if (['playing', 'intro', 'volley'].includes(this.state) && z && !this.grapple && z.state !== 'dying') {
-      const done = z.word.slice(0, z.progress);
-      const todo = z.word.slice(z.progress);
-      const html = `<span class="done">${done}</span><span class="todo">${todo}</span>`;
+      const html = z.wl.html(z.progress);
       if (html !== this.typebarHTML) { this.typebarHTML = html; this.hud.typebar.innerHTML = html; }
     } else if (this.typebarHTML) {
       this.typebarHTML = '';

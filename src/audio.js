@@ -346,6 +346,51 @@ export class Sfx {
     this.noise(t + 0.05, 0.3, 'bandpass', 700, 0.5, 180, 0.3);
   }
 
+  // eight seconds of it
+  scream() {
+    if (!this.ctx) return;
+    const t = this.now();
+    const g = this.ctx.createGain(), band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 1900;
+    band.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.25);
+    g.gain.setValueAtTime(0.16, t + 1.2);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 2.6); // the ear gets used to it
+    g.gain.setValueAtTime(0.05, t + 6.5);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 8);
+    const wail = this.ctx.createOscillator(), depth = this.ctx.createGain();
+    wail.frequency.value = 6.5;
+    depth.gain.value = 45;
+    wail.connect(depth);
+    for (const f of [870, 921, 1310]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.6, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.3);
+      o.frequency.linearRampToValueAtTime(f * 0.86, t + 8);
+      depth.connect(o.frequency);
+      o.connect(band);
+      o.start(t);
+      o.stop(t + 8.1);
+    }
+    wail.start(t);
+    wail.stop(t + 8.1);
+    band.connect(g).connect(this.master);
+    g.connect(this.verb);
+    this.screaming = g;
+  }
+
+  // shot in mid-scream
+  hush() {
+    if (!this.ctx || !this.screaming) return;
+    const { gain } = this.screaming, t = this.now();
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(0.0001, t, 0.03);
+    this.screaming = null;
+  }
+
   hurt() {
     if (!this.ctx) return;
     const t = this.now();

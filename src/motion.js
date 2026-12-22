@@ -204,7 +204,7 @@ export class Motion {
     }
     if (this.standing > 0) this.plantFeet(dt);
     if (this.gripping > 0) this.plantHands();
-    if (this.z.state === 'dying' && !this.z.crawl) this.layDown();
+    if (this.z.state === 'dying' && !this.z.crawl && this.z.kind !== 'ghost') this.layDown();
     this.restrain(dt);
     this.start = false;
   }
@@ -353,6 +353,7 @@ export class Motion {
     let hurry = 1, landed = null;
 
     if (z.crawl) return this.crawl(t, dt, look);
+    if (z.kind === 'ghost') return this.drift(t, dt, look, dist);
     if (z.state !== 'rise' && z.state !== 'grab') this.gripping = Math.max(0, this.gripping - dt * 6);
 
     if (!['rise', 'dying', 'trip'].includes(z.state)) landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
@@ -374,7 +375,8 @@ export class Motion {
           t.jaw = 0.55;
         } else {
           for (const i of [0, 1]) {
-            if (z.dangling[i]) this.hang(t, i, ahead * (i ? 0.22 : -0.22));
+            if (z.shield && !i) this.carry(t);
+            else if (z.dangling[i]) this.hang(t, i, ahead * (i ? 0.22 : -0.22));
             else this.reach(t, i, clamp(0.5 + near * 0.42 + z.pose.reach[i], 0.2, 1) + Math.sin(z.t * 0.55 + z.seed + i * 2) * 0.03);
           }
         }
@@ -391,6 +393,7 @@ export class Motion {
         hurry = bite ? { all: 2.2, a: 3.2, e: 3.2, j: 3.5, h: 2 } : { all: 1.7, a: 2.4, e: 2.4 };
         break;
       }
+      case 'scream': this.scream(t, p); hurry = 1.5; break;
       case 'grab': this.grab(t, p); look = 0; hurry = { all: 2.2, a: 2, e: 2, j: 3 }; break;
       case 'knock': {
         // thrown back: the chest first, everything else is dragged along
@@ -464,6 +467,47 @@ export class Motion {
     t.l0x = lerp(-0.1, -1.1, smooth(0.55, 1.15, p)); t.k0x = lerp(0.35, 1.5, smooth(0.55, 1.15, p));
     t.l1x = 0.1; t.k1x = 0.5;
     t.jaw = 0.6;
+  }
+
+  // the arm behind the shield
+  carry(t) {
+    const back = t.bx + t.sx + t.cx;
+    Object.assign(t, { a0x: -back - 0.75, a0y: 0, a0z: -0.12, e0x: -1.2, e0y: 0.5, w0x: 0, w0z: 0 });
+  }
+
+  // Bent backwards, everything she has left comes out of her mouth.
+  scream(t, p) {
+    const { z } = this, k = smooth(0, 0.5, p) * (1 - smooth(7.4, 8, p)), shiver = Math.sin(z.t * 9) * 0.02 * k;
+    this.back(t, lerp(z.hunch, -0.45, k), 0);
+    t.cx += shiver; t.sz = shiver;
+    t.jaw = lerp(0.3, 1.15, k);
+    for (const i of [0, 1]) this.hang(t, i, 0.3 * k, 0.12 + 0.4 * k);
+  }
+
+  // Nothing touches the ground and nothing is in a hurry.
+  drift(t, dt, look, dist) {
+    const { z } = this, p = z.stateT, near = smooth(9, 3, dist), slow = Math.sin(z.t * 0.8 + z.seed);
+    this.standing = 0;
+    this.gripping = 0;
+    this.flat = true;
+    t.px = 0; t.pz = 0; t.py = this.J.body[1];
+    this.back(t, 0.25 + near * 0.2, z.pose.twist);
+    t.bz = slow * 0.05;
+    t.by = 0;
+    for (const i of [0, 1]) {
+      this.reach(t, i, 0.35 + near * 0.6 + slow * (i ? 0.05 : -0.05));
+      t[`l${i}x`] = 0.32 + i * 0.16 + slow * 0.06; t[`l${i}z`] = 0; t[`k${i}x`] = 0.45 + i * 0.2;
+    }
+    t.jaw = 0.35 + near * 0.5;
+    if (z.state === 'attack') { this.back(t, 0.75, 0); t.jaw = 1; }
+    if (z.state === 'knock') this.back(t, -0.5, 0);
+    if (z.state === 'dying') {
+      this.back(t, -0.3, 0);
+      for (const i of [0, 1]) { t[`a${i}x`] = -2.7; t[`a${i}z`] = (i ? 1 : -1) * 0.35; t[`e${i}x`] = -0.2; }
+      t.hx = -0.5; t.hy = 0; t.hz = 0; t.nz = 0; t.jaw = 0.9;
+    } else this.watch(t, look);
+    this.pose(t, dt, z.state === 'walk' ? 0.8 : 1.4);
+    return null;
   }
 
   // Got you. Bent over you, hands in your collar, mouth open.

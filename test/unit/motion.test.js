@@ -9,8 +9,8 @@ Math.random = seededRandom('the same dead every night'); // no two ghouls are al
 
 const DT = 1 / 60, DEG = 180 / Math.PI;
 const CAMERA = new THREE.Vector3(0, 1.6, 0);
-const KINDS = ['walker', 'runner', 'brute', 'bloater', 'crawler'];
-const PACE = { walker: 0.9, runner: 1.8, brute: 0.55, bloater: 0.7, crawler: 0.7 };
+const KINDS = ['walker', 'runner', 'brute', 'bloater', 'crawler', 'screamer', 'ghost', 'riot'];
+const PACE = { walker: 0.9, runner: 1.8, brute: 0.55, bloater: 0.7, crawler: 0.7, screamer: 0.8, ghost: 0.7, riot: 0.8 };
 const ghoul = (kind, z = -30, opts = {}) => new Zombie('', 0, z, PACE[kind] ?? 0, { kind, ...opts });
 
 // step a ghoul and report the furthest any joint turned in one frame
@@ -32,7 +32,7 @@ for (const kind of KINDS) {
   test(`${kind}: no joint ever jumps, from the first step to the last`, () => {
     const z = ghoul(kind, -9);
     let strikes = 0;
-    const alive = follow(z, 60 * 16, (event, i) => {
+    const alive = follow(z, 60 * (kind === 'screamer' ? 28 : 16), (event, i) => {
       if (event === 'strike') { strikes++; z.knockback(); }
       if (i > 60 && i < 180 && i % 8 === 0) z.hit();
     });
@@ -131,7 +131,7 @@ test('a lurching ghoul is as fast on average as the wave wants it to be', () => 
 });
 
 test('corpses end up on the ground, not in it', () => {
-  for (const kind of KINDS) for (let n = 0; n < 8; n++) {
+  for (const kind of KINDS.filter((k) => k !== 'ghost')) for (let n = 0; n < 8; n++) {
     const z = ghoul(kind);
     follow(z, 40);
     z.decapitate();

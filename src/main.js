@@ -89,6 +89,12 @@ pending.push(() => {
   understudy.label.visible = false;
   scene.add(understudy.group);
 });
+pending.push(() => { // see-through skin is another shader
+  const ghost = new Zombie('', 1, -8, 0, { kind: 'ghost' });
+  ghost.label.visible = false;
+  ghost.group.position.set(0, 0, -1);
+  understudy.group.add(ghost.group);
+});
 for (let i = 0; i < 3; i++) pending.push(() => {});
 pending.push(() => scene.remove(understudy.group)); // kept, and its shaders with it
 

@@ -57,7 +57,7 @@ export class Effects {
     this.scene.add(m);
     this.live.push({
       kind: 'bullet', obj: m, life: 0, ttl: dist / BULLET_SPEED,
-      vel: dir.multiplyScalar(BULLET_SPEED), end, metal: !!z.isFloater,
+      vel: dir.multiplyScalar(BULLET_SPEED), end, metal: !!z.isFloater || !!z.shield || !!z.thin,
     });
   }
 
