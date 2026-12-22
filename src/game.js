@@ -4,6 +4,7 @@ import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { Effects } from './effects.js';
 import { Reticle } from './reticle.js';
+import { spreadLabels } from './label.js';
 import { pickWord, jumble, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
@@ -1432,7 +1433,11 @@ export class Game {
       const k = Math.max(1, d / 11) / (z.scale ?? 1);
       z.label.scale.set(z.baseLabelW * k, (96 / 90) * k, 1);
       z.wl.dim(1 - this.gloom * (z === this.target ? 0 : Math.min(0.65, Math.max(0, (d - 5) / 12))));
+      z.wl.scale = z.scale ?? 1;
+      z.wl.d = d;
+      z.wl.sprite.renderOrder = z === this.target ? 11 : 10 - d / 1000; // the nearest on top
     }
+    spreadLabels(this.zombies.filter((z) => z.label.visible && z.group.visible).map((z) => z.wl).sort((a, b) => a.d - b.d), cam, dt);
 
     this.updateTypebar();
     this.updatePowers();

@@ -3,6 +3,34 @@ import { NO_REFLECT_LAYER } from './reflect.js';
 
 const LABEL_FONT = 'bold 56px "Courier New", ui-monospace, monospace';
 
+// Keep tags from covering each other. The nearest stay where they are, the
+// others move up or down to the closest free spot.
+// tags: { sprite, scale, lift } nearest first; scale is that of the parent
+const HEADROOM = 0.66; // the score line is above this (0 middle, 1 top)
+const _at = new THREE.Vector3();
+export function spreadLabels(tags, camera, dt) {
+  const placed = [], half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ease = 1 - Math.exp(-dt * 9);
+  for (const tag of tags) {
+    const { sprite, scale } = tag;
+    const depth = -sprite.getWorldPosition(_at).applyMatrix4(camera.matrixWorldInverse).z;
+    if (depth < 0.3) continue;
+    _at.applyMatrix4(camera.projectionMatrix);
+    // sizes and positions in units of half the picture's height
+    const per = 1 / (depth * half), w = sprite.scale.x * scale * per, h = sprite.scale.y * scale * per * 0.72; // (the pill is lower than its canvas)
+    const x = _at.x * camera.aspect, top = Math.max(HEADROOM - h / 2, _at.y);
+    const now = _at.y + tag.lift * per * scale; // where it is at the moment
+    const inWay = placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2);
+    const free = (y) => y <= top && inWay.every((p) => Math.abs(p.y - y) >= (p.h + h) / 2);
+    // moving costs, too: a tag that found its place should not hop about
+    const cost = (y) => Math.abs(y - _at.y) + Math.abs(y - now) * 0.5;
+    const spots = [_at.y, ...inWay.flatMap((p) => [1, -1].map((side) => p.y + side * ((p.h + h) / 2 + 0.004)))].filter(free);
+    const y = spots.length ? spots.reduce((m, s) => (cost(s) < cost(m) ? s : m)) : _at.y;
+    placed.push({ x, y, w, h });
+    tag.lift += ((y - _at.y) / per / scale - tag.lift) * ease;
+    sprite.center.y = 0.5 - tag.lift / sprite.scale.y;
+  }
+}
+
 // Floating word tag: a dark glass pill with the word, typed letters burning
 // amber. Shared by ghouls, power-up canisters and boss projectiles.
 // accent: border colour for untargeted tags that need to stand out.
@@ -28,6 +56,8 @@ export class WordLabel {
       map: this.tex, transparent: true, depthTest: false, color: 0xb8b8b8,
     }));
     this.sprite.renderOrder = 10;
+    this.lift = 0;  // moved up by this much to clear the others
+    this.scale = 1;
     this.sprite.layers.set(NO_REFLECT_LAYER); // no mirrored words in the puddles
     this.setWord(word);
   }

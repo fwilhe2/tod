@@ -298,6 +298,32 @@ test('a riot cop\'s word is typed from right to left', () => {
   assert.equal(z.state, 'dying');
 });
 
+test('in a crowd, every word can still be read', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  onlyGhoul(g, 'x').dead = true;
+  ['graveyard', 'crypt', 'moan', 'shroud', 'eyeball', 'bones', 'lantern', 'wither'].forEach((w, i) => send(g, 'walker', w, (i % 4) - 1.5, 11 + i * 0.8));
+  const half = Math.tan(Math.PI / 6);
+  const box = (z) => {
+    const p = z.label.getWorldPosition(g.camera.position.clone());
+    p.y += z.wl.lift * z.scale;
+    p.applyMatrix4(g.camera.matrixWorldInverse);
+    const k = 1 / (-p.z * half);
+    return { word: z.word, x: p.x * k, y: p.y * k, w: z.label.scale.x * z.scale * k, h: z.label.scale.y * z.scale * k * 0.66 };
+  };
+  step(g, 0.6);
+  const covered = {}; // tags may pass each other, but not stay there
+  for (let i = 0; i < 20; i++) {
+    step(g, 0.1);
+    const boxes = g.zombies.map(box);
+    boxes.forEach((a, k) => boxes.slice(k + 1).forEach((b) => {
+      if (Math.abs(a.x - b.x) < (a.w + b.w) * 0.45 && Math.abs(a.y - b.y) < (a.h + b.h) * 0.45) covered[`${a.word}/${b.word}`] = (covered[`${a.word}/${b.word}`] ?? 0) + 1;
+    }));
+  }
+  for (const [pair, n] of Object.entries(covered)) assert.ok(n <= 7, `${pair} for ${n / 10} s`);
+});
+
 test('delayed kills do not leak into the next run', () => {
   const g = newGame();
   startPlaying(g);
