@@ -14,23 +14,29 @@ function flashTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 128;
   const c = cv.getContext('2d');
-  const g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255,255,240,1)');
-  g.addColorStop(0.25, 'rgba(255,220,140,0.9)');
-  g.addColorStop(0.6, 'rgba(255,150,50,0.35)');
-  g.addColorStop(1, 'rgba(255,120,20,0)');
-  c.fillStyle = g;
-  c.fillRect(0, 0, 128, 128);
-  // star spikes
-  c.strokeStyle = 'rgba(255,240,190,0.85)';
-  c.lineWidth = 5;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
+  const glow = (r, inner, outer) => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
+    return g;
+  };
+  c.translate(64, 64);
+  c.fillStyle = glow(60, 'rgba(255,170,70,0.4)', 'rgba(255,110,20,0)');
+  c.fillRect(-64, -64, 128, 128);
+  // tongues of burning powder, no two alike
+  for (const [turn, long, wide] of [[0.2, 60, 9], [1.35, 44, 11], [2.5, 56, 8], [3.5, 40, 12], [4.4, 62, 9], [5.4, 46, 10]]) {
+    c.save();
+    c.rotate(turn);
+    c.fillStyle = glow(long, 'rgba(255,240,200,0.95)', 'rgba(255,130,40,0)');
     c.beginPath();
-    c.moveTo(64, 64);
-    c.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62);
-    c.stroke();
+    c.moveTo(0, -wide / 2);
+    c.quadraticCurveTo(long * 0.45, -wide, long, 0);
+    c.quadraticCurveTo(long * 0.45, wide, 0, wide / 2);
+    c.fill();
+    c.restore();
   }
+  c.fillStyle = glow(20, 'rgba(255,255,245,1)', 'rgba(255,220,150,0)');
+  c.fillRect(-20, -20, 40, 40);
   return new THREE.CanvasTexture(cv);
 }
 
@@ -78,9 +84,9 @@ export class Gun {
     this.flashPlanes = [];
     for (let i = 0; i < 2; i++) {
       const plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.42, 0.42),
+        new THREE.PlaneGeometry(0.36, 0.36),
         new THREE.MeshBasicMaterial({
-          map: tex, transparent: true, blending: THREE.AdditiveBlending,
+          map: tex, color: 0x9a9a9a, transparent: true, blending: THREE.AdditiveBlending,
           depthWrite: false, side: THREE.DoubleSide,
         })
       );
@@ -180,7 +186,7 @@ export class Gun {
     trigger.rotation.x = 0.3 * Math.min(1, r * 1.6);
     this.pistol.show(this.kills ?? 0);
     // the cell breathes, and surges on each shot
-    this.cellMat.emissiveIntensity = 1.6 + Math.sin(time * 3.1) * 0.4 + Math.sin(time * 17) * 0.1 + this.flashLife * 4;
+    this.cellMat.emissiveIntensity = 1.6 + Math.sin(time * 3.1) * 0.4 + Math.sin(time * 17) * 0.1 + this.flashLife * 1.5;
     // overdrive: the whole rig hums blue
     const volt = this.volt ?? 0;
     this.cellMat.emissive.setHex(0xffa030).lerp(VOLT, volt);

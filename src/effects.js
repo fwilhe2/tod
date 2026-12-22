@@ -2,6 +2,7 @@
 // limbs, shock rings, score popups. Mass particles are in fx.js.
 import * as THREE from 'three';
 import { Arcs } from './arcs.js';
+import { shaded } from './pistol.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -72,9 +73,9 @@ export class Effects {
   }
 
   shell() {
-    const m = new THREE.Mesh(SHELL_GEO, new THREE.MeshStandardMaterial({
+    const m = new THREE.Mesh(SHELL_GEO, shaded(new THREE.MeshStandardMaterial({
       color: 0xd8a848, metalness: 1, roughness: 0.25, envMap: this.gun.envMap ?? null, transparent: true,
-    }));
+    })));
     this.gun.ejectWorldPos(m.position);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
