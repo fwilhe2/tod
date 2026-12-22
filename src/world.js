@@ -136,7 +136,12 @@ function wetSurface(mat, mirror, frag, extra = {}, glsl = '') {
     );
     shader.fragmentShader = 'varying vec3 vWPos;\n'
       + Object.keys(extra).map((k) => `uniform float ${k};\n`).join('')
-      + REFLECT_GLSL + glsl + frag(shader.fragmentShader);
+      + REFLECT_GLSL + glsl + frag(shader.fragmentShader).replace(
+        '#include <lights_fragment_end>',
+        // the mirror shows the lamps already; a glint on top of that is
+        // enough, the full highlight of a lamp in flat water blinds you
+        `#include <lights_fragment_end>
+         reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.5));`);
   };
 }
 
