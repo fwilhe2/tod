@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers/game.js';
 import * as THREE from 'three';
+import { seededRandom } from '../../src/rng.js';
 
 const { Zombie } = await import('../../src/zombie.js');
+Math.random = seededRandom('the same dead every night'); // no two ghouls are alike, but every run is
 
 const DT = 1 / 60, DEG = 180 / Math.PI;
 const CAMERA = new THREE.Vector3(0, 1.6, 0);
@@ -83,8 +85,8 @@ test('a lurching ghoul is as fast on average as the wave wants it to be', () => 
   }
 });
 
-test('corpses end up on the ground', () => {
-  for (const kind of KINDS) for (let n = 0; n < 4; n++) {
+test('corpses end up on the ground, not in it', () => {
+  for (const kind of KINDS) for (let n = 0; n < 8; n++) {
     const z = ghoul(kind);
     follow(z, 40);
     z.decapitate();
@@ -95,6 +97,10 @@ test('corpses end up on the ground', () => {
     for (const bone of ['body', 'chest', 'neck']) {
       const y = z.corpse.bones[bone].getWorldPosition(at).y;
       assert.ok(y > 0 && y < 0.55 * z.scale, `${kind} ${z.motion.fall}: ${bone} at ${y.toFixed(2)}`);
+    }
+    for (const bone of ['elbow0', 'elbow1', 'hand0', 'hand1', ...(z.crawl ? [] : ['knee0', 'knee1'])]) {
+      const y = z.corpse.bones[bone].getWorldPosition(at).y / z.scale;
+      assert.ok(y > -0.03, `${kind} ${z.motion.fall}: ${bone} ${(-y * 100).toFixed(0)} cm below the street`);
     }
   }
 });

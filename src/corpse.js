@@ -102,7 +102,7 @@ const stumpGeometry = () => once('stump', () => {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const IDENTITY = new THREE.Matrix4();
-const WHOLE = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 2.1), PIECE = new THREE.Sphere(new THREE.Vector3(), 0.7);
+const WHOLE = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 2.3), PIECE = new THREE.Sphere(new THREE.Vector3(), 0.7);
 
 export class Corpse {
   // look: { build, face, skin, shirt: { part, color, ...cloth options } | null,

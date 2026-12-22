@@ -41,6 +41,13 @@ function reachFor(upper, lower, parent, target, pole, l1, l2, flex, weight, out)
   n.normalize();
   const m = v3.copy(pole).addScaledVector(n, -pole.dot(n)).normalize();
   const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  // a knee or elbow that would sink into the street turns aside, just enough
+  const side = v4.crossVectors(n, m), need = (0.06 - from.y - n.y * cosA * l1) / Math.max(sinA * l1, 1e-4);
+  if (m.y < need) {
+    const most = Math.hypot(m.y, side.y), top = Math.atan2(side.y, m.y);
+    const spare = Math.acos(clamp(need / Math.max(most, 1e-4), -1, 1)), turn = top > 0 ? top - spare : top + spare;
+    m.multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
+  }
   const x = v4.crossVectors(m, n).multiplyScalar(flex).normalize();
   const y = v5.copy(n).multiplyScalar(-cosA).addScaledVector(m, -sinA);
   q1.setFromRotationMatrix(m1.makeBasis(x, y, v3.crossVectors(x, y)));
@@ -197,6 +204,7 @@ export class Motion {
     }
     if (this.standing > 0) this.plantFeet(dt);
     if (this.gripping > 0) this.plantHands();
+    if (this.z.state === 'dying' && !this.z.crawl) this.layDown();
     this.restrain(dt);
     this.start = false;
   }
@@ -241,6 +249,23 @@ export class Motion {
       q1.setFromRotationMatrix(m1.makeBasis(v1.set(0, s, 0), v2.set(0, 0, -1), v3.set(-s, 0, 0)));
       q1.premultiply(q2.setFromAxisAngle(X, 0.15 + f.lift * 7)).premultiply(q2.setFromAxisAngle(Y, -s * 0.25));
       B[`hand${f.i}`].quaternion.slerp(q3.copy(arm).invert().multiply(q1), this.gripping);
+    }
+  }
+
+  // the arms of the fallen come to lie on the street, not in it
+  layDown() {
+    const { bones: B, J } = this, parent = this.matrixOf('body', 'spine', 'chest').clone(), floor = 0.07;
+    for (const { i } of this.feet) {
+      const upper = B[`shoulder${i}`], lower = B[`elbow${i}`], arm = new THREE.Matrix4();
+      upper.updateMatrix(); lower.updateMatrix();
+      const from = upper.position.clone().applyMatrix4(parent);
+      const elbow = lower.position.clone().applyMatrix4(arm.multiplyMatrices(parent, upper.matrix));
+      const hand = B[`hand${i}`].position.clone().applyMatrix4(arm.multiply(lower.matrix));
+      if (elbow.y >= floor && hand.y >= floor) continue;
+      const pole = elbow.clone().sub(from);
+      pole.y += Math.max(0, floor - elbow.y) * 3;
+      hand.y = Math.max(hand.y, floor);
+      reachFor(upper, lower, parent, hand, pole, J.upperArm, J.forearm, -1, 1, new THREE.Quaternion());
     }
   }
 
@@ -479,8 +504,10 @@ export class Motion {
       this.kneesUp = 0;
       for (const i of [0, 1]) {
         const s = i ? 1 : -1;
-        t[`a${i}x`] = lerp(-0.1, -0.2 - this.floppy[i] * 1.6, face); t[`a${i}y`] = 0; t[`a${i}z`] = s * lerp(0.15, 0.55, face);
-        t[`e${i}x`] = lerp(-0.2, -0.5, face); t[`e${i}y`] = 0; t[`w${i}x`] = 0; t[`w${i}z`] = 0;
+        // one arm may be caught ahead of the body, the other trails along it
+        const caught = this.floppy[i] > 0.8;
+        t[`a${i}x`] = lerp(-0.1, caught ? -2.7 : 0.05, face); t[`a${i}y`] = 0; t[`a${i}z`] = s * lerp(0.15, caught ? 0.5 : 0.3, face);
+        t[`e${i}x`] = lerp(-0.2, caught ? -0.6 : -0.12, face); t[`e${i}y`] = 0; t[`w${i}x`] = 0; t[`w${i}z`] = 0;
       }
     }
     t.px = this.now.px; t.bz = this.lean * 0.3; t.by = this.lean * 0.5; t.sz = this.lean * 0.4; t.cz = this.lean * 0.4; t.sy = 0; t.cy = this.lean;
@@ -521,9 +548,9 @@ export class Motion {
     this.watch(t, look, 0.95);
     let hurry = bite ? 2 : 1;
     if (dying) {
-      this.gripping = Math.max(0, this.gripping - dt * 3);
+      for (const f of this.feet) { f.u = 1; f.lift *= Math.exp(-dt * 12); } // the hands keep their last hold
       t.sx = 0.05; t.cx = 0.08; t.nx = 0.1; t.hx = 0.05; t.hz = this.tilt; t.py = 0.12; t.bx = 1.52;
-      for (const i of [0, 1]) { t[`a${i}x`] = -2.6; t[`a${i}z`] = (i ? 1 : -1) * 0.5; t[`e${i}x`] = -0.3; }
+      for (const i of [0, 1]) { t[`a${i}x`] = -3; }
       hurry = 1.6;
     }
     this.pose(t, dt, hurry);
