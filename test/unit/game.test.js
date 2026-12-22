@@ -198,3 +198,16 @@ test('the demo carries on when nobody is looking', () => {
   emit('blur');
   assert.notEqual(g.state, 'pause');
 });
+
+test('the volume setting stays between silent and full', () => {
+  const g = newGame({ settings: { volume: 0.2 } });
+  const heard = [];
+  g.sfx = { setVolume: (v) => heard.push(v), tick() {} };
+  g.attract.sel = g.attract.visibleRows().findIndex((r) => r.key === 'volume');
+  for (let i = 0; i < 4; i++) g.attract.adjust(-1);
+  assert.equal(heard.at(-1), 0);
+  for (let i = 0; i < 12; i++) g.attract.adjust(1);
+  assert.equal(heard.at(-1), 1);
+  assert.equal(g.announcer.volume, 1);
+  assert.equal(newGame({ settings: { volume: 'loud' } }).settings.volume, 1);
+});

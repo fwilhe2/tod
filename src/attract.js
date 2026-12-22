@@ -33,10 +33,11 @@ const BOOT_LINES = [
 ];
 
 export function loadSettings() {
-  const s = { speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, voice: true };
+  const s = { speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, voice: true, volume: 1 };
   try { Object.assign(s, JSON.parse(localStorage.getItem('tod-settings') || '{}')); } catch { /* defaults */ }
   if (!LANGS[s.lang]) s.lang = 'en';
   if (!THEME_ORDER.includes(s.theme)) s.theme = 'horror';
+  if (!(s.volume >= 0 && s.volume <= 1)) s.volume = 1;
   return s;
 }
 
@@ -74,6 +75,8 @@ export class Attract {
       { key: 'theme', label: 'setTheme', fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
       { key: 'umlauts', label: 'setUmlauts', fmt: (v) => (v ? 'ÄÖÜ' : 'AE OE UE'), step: (v) => !v, hide: () => this.game.settings.lang !== 'de' },
       { key: 'crt', label: 'setCrt', fmt: onOff, step: (v) => !v },
+      { key: 'volume', label: 'setVolume', fmt: (v) => Math.round(v * 100) + '%',
+        step: (v, d) => Math.min(1, Math.max(0, Math.round(v * 10 + d) / 10)) },
       { key: 'voice', label: 'setVoice', fmt: onOff, step: (v) => !v },
     ];
     this.applySettings();
@@ -91,6 +94,8 @@ export class Attract {
     configureWords({ lang: s.lang, theme: s.theme, umlauts: s.umlauts });
     document.body.classList.toggle('crt', !!s.crt);
     this.game.post && (this.game.post.crt = s.crt ? 1 : 0);
+    this.game.sfx.setVolume(s.volume);
+    this.game.announcer.volume = s.volume;
     this.game.announcer.voiceOn = s.voice;
     this.game.announcer.lang = s.lang;
     translatePage(s.lang);

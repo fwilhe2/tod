@@ -5,6 +5,13 @@ export class Sfx {
     this.ctx = null;
     this.master = null;
     this.noiseBuf = null;
+    this.volume = 1;
+  }
+
+  // 0..1, may be called before there is an audio context
+  setVolume(v) {
+    this.volume = v;
+    if (this.master) this.master.gain.value = 0.5 * v;
   }
 
   ensure() {
@@ -16,7 +23,7 @@ export class Sfx {
     if (!Ctx) return;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.5;
+    this.master.gain.value = 0.5 * this.volume;
     this.master.connect(this.ctx.destination);
 
     const len = this.ctx.sampleRate * 1;

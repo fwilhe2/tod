@@ -24,6 +24,7 @@ export const STRINGS = {
     setUmlauts: 'UMLAUTS',
     setCrt: 'CRT FILTER',
     setVoice: 'ANNOUNCER',
+    setVolume: 'VOLUME',
 
     rosterTitle: 'KNOW YOUR ENEMY',
     scoresTitle: "TODAY'S BEST TYPISTS",
@@ -92,6 +93,7 @@ export const STRINGS = {
     setUmlauts: 'UMLAUTE',
     setCrt: 'CRT-FILTER',
     setVoice: 'ANSAGER',
+    setVolume: 'LAUTSTÄRKE',
 
     rosterTitle: 'KENNE DEINEN FEIND',
     scoresTitle: 'DIE BESTEN TIPPER DES TAGES',

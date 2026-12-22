@@ -74,6 +74,10 @@ itself. Any key takes the controls back; `Enter` inserts a coin. A synthesized
 announcer calls out stages, combos and power-ups (switchable), and the
 **CRT filter** adds scanlines, a shadow mask and a curved tube.
 
+### Comfort
+
+**VOLUME** covers music, effects and the announcer alike.
+
 ## Run it
 
 ```sh

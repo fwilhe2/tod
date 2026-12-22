@@ -5,6 +5,7 @@ export class Announcer {
   constructor(el) {
     this.el = el;
     this.voiceOn = true;
+    this.volume = 1;
     this.lang = 'en';
     this.voices = [];
     const load = () => { this.voices = window.speechSynthesis?.getVoices() ?? []; };
@@ -14,7 +15,7 @@ export class Announcer {
 
   say(text, { pitch = 0.25, rate = 0.82, lang = this.lang } = {}) {
     const synth = window.speechSynthesis;
-    if (!this.voiceOn || !synth || !window.SpeechSynthesisUtterance) return;
+    if (!this.voiceOn || !this.volume || !synth || !window.SpeechSynthesisUtterance) return;
     try {
       synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
@@ -23,7 +24,7 @@ export class Announcer {
       u.lang = lang === 'de' ? 'de-DE' : 'en-US';
       u.pitch = pitch;
       u.rate = rate;
-      u.volume = 0.9;
+      u.volume = 0.9 * this.volume;
       synth.speak(u);
     } catch { /* no voice ROM fitted */ }
   }
