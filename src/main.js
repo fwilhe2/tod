@@ -102,7 +102,7 @@ const timer = new THREE.Timer();
 let frames = 0;
 renderer.setAnimationLoop((time) => {
   timer.update(time);
-  const rawDt = Math.min(timer.getDelta(), 0.05);
+  const rawDt = Math.max(0, Math.min(timer.getDelta(), 0.05)); // the first frame may have begun before the timer did
   if (game.state !== 'pause') {
     const dt = game.advance(rawDt); // bullet-time may dilate the frame
     world.update(dt, camera.position);
