@@ -17,6 +17,7 @@ export const STRINGS = {
     on: 'ON',
     off: 'OFF',
 
+    setStart: 'START AT',
     setSpeed: 'GAME SPEED',
     setHorde: 'HORDE SIZE',
     setLang: 'LANGUAGE',
@@ -91,6 +92,7 @@ export const STRINGS = {
     on: 'AN',
     off: 'AUS',
 
+    setStart: 'START BEI',
     setSpeed: 'TEMPO',
     setHorde: 'HORDENGRÖSSE',
     setLang: 'SPRACHE',

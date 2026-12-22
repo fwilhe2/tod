@@ -246,7 +246,8 @@ export class Game {
   startGame() {
     this.clearField();
     this.baseZ = 0;
-    this.fightIdx = 0;
+    const stage = this.demo ? 0 : this.settings.startStage;
+    this.fightIdx = FIGHTS.findIndex((f) => f.stage === stage);
     this.hp = MAX_HP;
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;

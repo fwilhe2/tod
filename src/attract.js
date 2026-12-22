@@ -2,7 +2,7 @@
 // logo slamming in, then a cycle of menu / story / enemy roster / high
 // scores / how-to pages before the machine plays a demo by itself.
 import { LANGS, LANG_ORDER, THEME_ORDER, themeLabel, wordCount, configureWords } from './words.js';
-import { KINDS, PICKUPS } from './levels.js';
+import { KINDS, PICKUPS, STAGES } from './levels.js';
 import { tr, num, translatePage } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +35,11 @@ const BOOT_LINES = [
 export function loadSettings() {
   // people who told their system to hold still get the calm version unasked
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const s = { speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
+  const s = { startStage: 0, speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
   try { Object.assign(s, JSON.parse(localStorage.getItem('tod-settings') || '{}')); } catch { /* defaults */ }
   if (!LANGS[s.lang]) s.lang = 'en';
   if (!THEME_ORDER.includes(s.theme)) s.theme = 'horror';
+  if (!STAGES[s.startStage]) s.startStage = 0;
   if (!(s.volume >= 0 && s.volume <= 1)) s.volume = 1;
   return s;
 }
@@ -69,6 +70,7 @@ export class Attract {
     this.slammed = false;
     const onOff = (v) => (v ? this.tr('on') : this.tr('off'));
     this.rows = [
+      { key: 'startStage', label: 'setStart', fmt: (v) => this.tr('stage', v + 1), step: (v, d) => cycle([...STAGES.keys()], v, d) },
       { key: 'speed', label: 'setSpeed', fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
       { key: 'horde', label: 'setHorde', fmt: (v) => Math.round(v * 100) + '%',

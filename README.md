@@ -45,6 +45,7 @@ districts each**, and put down a giant at the end of every stage:
   runs out, and shoot down everything it throws at you in between.
 - **Three endings**, decided by how you answer the Chancellor's final
   question — truthfully, greedily, or strangely.
+- **START AT** on the title screen skips ahead to a later stage.
 - `Esc` pauses, and so does switching to another window. `Enter` confirms / continues (continues cost coffee — you have
   nine seconds to decide).
 
