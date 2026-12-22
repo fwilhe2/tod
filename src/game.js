@@ -1346,7 +1346,7 @@ export class Game {
       const ev = z.update(dt, this.camera.position, slow);
       // a burning corpse sheds embers and smoke
       if (!z.isFloater && z.state === 'dying' && z.stateT > 0.4 && z.stateT < 1.5) {
-        const at = z.body.localToWorld(new THREE.Vector3(rand(-0.4, 0.4), rand(0, 1.3), rand(-0.3, 0.3)));
+        const at = z.fleshWorldPos(new THREE.Vector3());
         if (Math.random() < 0.7) this.fx.spark(at, 2, z.kind === 'bloater' ? 0x9aff40 : 0xff7a28, 1.4, -2.5, 1.1);
         if (Math.random() < 0.12) this.fx.puff(at, { color: 0x2a2624, size: 0.4, grow: 3, ttl: 1.6, opacity: 0.35 });
       }

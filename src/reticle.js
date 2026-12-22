@@ -36,7 +36,7 @@ export class Reticle {
 
   // ride the head of target z, hide without one
   update(dt, time, z, camPos) {
-    const on = z && !z.dead && z.state !== 'dying' && (z.isFloater || z.head.parent);
+    const on = z && !z.dead && z.state !== 'dying' && !z.headless;
     this.sprite.visible = !!on;
     if (!on) return;
     const head = z.headWorldPos(new THREE.Vector3());

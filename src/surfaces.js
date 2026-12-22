@@ -113,13 +113,14 @@ const KINDS = {
       uniform vec4 pattern;     // stripes per metre, contrast, kind, holes
       uniform vec3 patternColor;
       uniform float buttons;
+      uniform float stained;    // 1: wounds bleed on this cloth but do not tear it
     `,
     start: PROJECT + `
       float fray = bNoise(vec3(vBurnPos.xz * 70.0, vBurnPos.y * 9.0) + seed) * 0.035 + bNoise(vBurnPos * 9.0 + seed) * 0.07;
       float edge = vHem - dot(vZone, cuts) - fray;
       float cut = woundAt(vBurnPos, (gn - 0.5) * 0.9, 1.0);
       float hole = pattern.w - (bNoise(vBurnPos * 8.0 + seed.zxy) * 0.7 + bNoise(vBurnPos * 31.0 + seed) * 0.3);
-      if (edge < 0.0 || cut < 0.92 || hole < 0.0) discard;
+      if (edge < 0.0 || (cut < 0.92 && stained < 0.5) || hole < 0.0) discard;
     `,
     color: `
       float along = pattern.z < 1.5 ? vHem : (vZone.x > 0.5 ? atan(vBurnPos.x, vBurnPos.z + 0.02) * 0.14 : vBurnPos.z);
@@ -186,6 +187,6 @@ export function clothMaterial(color, maps, { rim = 0.15, rimColor = 0xffffff, se
   }), rim, rimColor, 'cloth', {
     skinTex: { value: maps.map }, skinNrm: { value: maps.normalMap }, texScale: { value: 3 }, bump: { value: 0.004 },
     seed: { value: seed }, wounds, cuts: { value: new THREE.Vector3(...cuts) },
-    pattern: { value: new THREE.Vector4(...PATTERNS[pattern], 1 - holes * 0.4) }, patternColor: { value: new THREE.Color(patternColor) }, buttons: { value: buttons },
+    pattern: { value: new THREE.Vector4(...PATTERNS[pattern], 1 - holes * 0.4) }, patternColor: { value: new THREE.Color(patternColor) }, buttons: { value: buttons }, stained: { value: 0 },
   });
 }

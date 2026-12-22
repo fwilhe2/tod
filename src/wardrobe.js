@@ -7,6 +7,7 @@ import { Sculpt, surface, lumps } from './sculpt.js';
 import { ARM_OUT, BONE_ID, Skin, boneCapsules, nearestBones, crease, shade, mix3, lerp, smooth, headScale } from './anatomy.js';
 
 const FRAY = 0.12; // the shader never eats further into a whole garment than this
+const TRUNK = new Set(['body', 'spine', 'chest'].map((n) => BONE_ID[n]));
 const armBones = new Set([0, 1].flatMap((i) => [`shoulder${i}`, `elbow${i}`, `hand${i}`, `fingers${i}`].map((n) => BONE_ID[n])));
 
 // mesh a garment; cut(p, bones) returns { hem, zone: [trunk, left, right], color? }
@@ -152,8 +153,8 @@ export function buildShoes(b, J) {
 }
 
 // A flat piece of cloth laid over the front of a garment: ties, aprons.
-// shape(u, v) returns [x, y] for u in -1..1 across and v in 0..1 down.
-export function drape(J, field, shape, { across = 2, down = 12, lift = 0.008, front = 0.6, color = null } = {}) {
+// `rigid` pieces hang from the trunk and ignore the legs. shape(u, v) returns [x, y] for u in -1..1 across and v in 0..1 down.
+export function drape(J, field, shape, { across = 2, down = 12, lift = 0.008, front = 0.6, color = null, rigid = false } = {}) {
   const position = [], index = [];
   for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
     const [x, y] = shape((i / across) * 2 - 1, j / down);
@@ -178,7 +179,7 @@ export function drape(J, field, shape, { across = 2, down = 12, lift = 0.008, fr
   flat.computeVertexNormals();
   const skin = new Skin({ hem: 1, zone: 3 });
   skin.add({ position, normal: Array.from(flat.attributes.normal.array), index }, {
-    bones: nearestBones(boneCapsules(J)),
+    bones: nearestBones(boneCapsules(J).filter(({ id }) => !rigid || TRUNK.has(id))),
     paint: (p) => ({ hem: 1, zone: [1, 0, 0], color: color?.(p) ?? [1, 1, 1] }),
   });
   return skin.geometry();

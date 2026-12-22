@@ -150,8 +150,8 @@ export class Effects {
         case 'fountain': {
           const z = fx.zombie;
           if (!z.dead) {
-            const neck = z.body.localToWorld(new THREE.Vector3(0, 1.2, 0.12));
-            const up = new THREE.Vector3(0, 1, 0).applyQuaternion(z.body.getWorldQuaternion(new THREE.Quaternion()));
+            const neck = new THREE.Vector3(), up = new THREE.Vector3();
+            z.neckWorldPos(neck, up);
             this.fx.spray(neck, up.multiplyScalar(1.4 * (1 - p)), 3, 0.5);
           }
           break;
