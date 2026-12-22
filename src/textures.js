@@ -405,16 +405,18 @@ export function facadeMaps(styleIndex) {
 
 // ---------------------------------------------------------------------------
 // Dead skin: pale, near-neutral base (the zombie's tint multiplies it) with
-// mottling, bruising, branching veins, weeping sores and grime.
+// mottling, bruising, branching veins, a few sores and grime. Blood and wounds
+// are up to the shader, which knows where on the body it is.
 export function skinMaps(S = 256) {
   const cv = canvas(S), c = cv.getContext('2d');
   const height = new Float32Array(S * S);
-  const mott = makeFbm(4, 4), pore = makeFbm(32, 2);
+  const mott = makeFbm(4, 4), pore = makeFbm(32, 2), grime = makeFbm(3, 5);
   const img = c.createImageData(S, S);
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const m = mott(x / S, y / S), p = pore(x / S, y / S);
-      const k = 0.78 + m * 0.38 - p * 0.12;
+      const g = Math.max(0, grime(x / S, y / S) - 0.5) * 1.6; // ground-in dirt
+      const k = (0.78 + m * 0.38 - p * 0.12) * (1 - g * 0.55);
       const i = (y * S + x) * 4;
       img.data[i] = Math.min(255, 238 * k); img.data[i + 1] = Math.min(255, 242 * k); img.data[i + 2] = Math.min(255, 226 * k); img.data[i + 3] = 255;
       height[y * S + x] = m * 0.3 + p * 0.5;
@@ -449,11 +451,11 @@ export function skinMaps(S = 256) {
   };
   for (let n = 0; n < 9; n++) vein(rand(0, S), rand(0, S), rand(0, 6.28), rand(12, 30), rand(0.8, 1.6));
   // sores: dark wet centres with an inflamed rim, pitted
-  for (let n = 0; n < 14; n++) {
-    const x = rand(0, S), y = rand(0, S), r = rand(2, 7);
-    c.fillStyle = 'rgba(150,60,50,0.5)';
+  for (let n = 0; n < 5; n++) {
+    const x = rand(0, S), y = rand(0, S), r = rand(1, 3.5);
+    c.fillStyle = 'rgba(150,70,60,0.3)';
     c.beginPath(); c.arc(x, y, r * 1.6, 0, Math.PI * 2); c.fill();
-    c.fillStyle = 'rgba(50,8,8,0.9)';
+    c.fillStyle = 'rgba(60,16,14,0.7)';
     c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
     for (let yy = -r; yy <= r; yy++) for (let xx = -r; xx <= r; xx++) {
       if (xx * xx + yy * yy > r * r) continue;
@@ -461,59 +463,29 @@ export function skinMaps(S = 256) {
       height[hy * S + hx] -= 0.8;
     }
   }
-  // grime and old blood smears
-  for (let n = 0; n < 10; n++) {
-    c.fillStyle = Math.random() < 0.5 ? 'rgba(40,30,20,0.25)' : 'rgba(90,12,10,0.35)';
-    c.beginPath();
-    c.ellipse(rand(0, S), rand(0, S), rand(6, 24), rand(3, 10), rand(0, 3), 0, Math.PI * 2);
-    c.fill();
-  }
   blur(height, S, S, 1);
   return { albedo: cv, normal: normalCanvas(height, S, S, 4) };
 }
 
 // Grave clothes: woven fabric, light-neutral so the cloth colour tints it,
-// with sweat and mud stains, blood spatter and torn holes.
+// sweat-stained, muddy and crumpled. Blood, holes and hems are up to the shader.
 export function clothMaps(S = 256) {
   const cv = canvas(S), c = cv.getContext('2d');
   const height = new Float32Array(S * S);
-  const stain = makeFbm(4, 4);
+  const stain = makeFbm(4, 4), grime = makeFbm(3, 5), crease = makeFbm(6, 3);
   const img = c.createImageData(S, S);
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const weave = ((x % 4 < 2) !== (y % 4 < 2)) ? 1 : 0.82;
       const s = stain(x / S, y / S);
-      const k = weave * (0.55 + s * 0.6) * (y > S * 0.7 ? 0.8 : 1);
+      const g = Math.max(0, grime(x / S, y / S) - 0.48) * 1.7;
+      const k = weave * (0.7 + s * 0.5) * (1 - g * 0.6);
       const i = (y * S + x) * 4;
       img.data[i] = Math.min(255, 225 * k); img.data[i + 1] = Math.min(255, 220 * k); img.data[i + 2] = Math.min(255, 210 * k); img.data[i + 3] = 255;
-      height[y * S + x] = weave * 0.5 + s * 0.3;
+      height[y * S + x] = weave * 0.4 + s * 0.3 + Math.abs(crease(x / S, y / S) - 0.5) * 3; // crumpled
     }
   }
   c.putImageData(img, 0, 0);
-  // blood spatter: a burst of droplets around each splash
-  for (let n = 0; n < 6; n++) {
-    const x = rand(0, S), y = rand(0, S);
-    c.fillStyle = 'rgba(80,6,6,0.75)';
-    c.beginPath(); c.ellipse(x, y, rand(6, 16), rand(8, 26), rand(0, 3), 0, Math.PI * 2); c.fill();
-    for (let d = 0; d < 14; d++) {
-      const a = rand(0, 6.28), r = rand(8, 30);
-      c.beginPath(); c.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, rand(0.8, 2.5), 0, Math.PI * 2); c.fill();
-    }
-  }
-  // mud caked toward the hem, torn holes
-  for (let n = 0; n < 8; n++) {
-    c.fillStyle = 'rgba(48,38,24,0.4)';
-    c.beginPath(); c.ellipse(rand(0, S), rand(S * 0.6, S), rand(10, 30), rand(5, 14), 0, 0, Math.PI * 2); c.fill();
-  }
-  for (let n = 0; n < 5; n++) {
-    const x = rand(0, S), y = rand(0, S), rx = rand(4, 10), ry = rand(2, 6);
-    c.fillStyle = '#0a0706';
-    c.beginPath(); c.ellipse(x, y, rx, ry, rand(0, 3), 0, Math.PI * 2); c.fill();
-    for (let yy = -ry; yy <= ry; yy++) for (let xx = -rx; xx <= rx; xx++) {
-      const hx = (((x + xx) | 0) % S + S) % S, hy = (((y + yy) | 0) % S + S) % S;
-      height[hy * S + hx] = 0;
-    }
-  }
   blur(height, S, S, 1);
   return { albedo: cv, normal: normalCanvas(height, S, S, 2.5) };
 }
