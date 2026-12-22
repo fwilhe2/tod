@@ -4,6 +4,7 @@
 import { LANGS, LANG_ORDER, THEME_ORDER, themeLabel, wordCount, configureWords } from './words.js';
 import { KINDS, PICKUPS, STAGES } from './levels.js';
 import { MODE_ORDER } from './modes.js';
+import { today } from './rng.js';
 import { tr, num, translatePage } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,18 +49,20 @@ export function loadSettings() {
 
 // every mode has its own table; the campaign's keeps its original name
 const scoreKey = (mode) => (mode === 'campaign' ? 'tod-scores' : `tod-scores-${mode}`);
-const DEFAULT_SCALE = { campaign: 1, endless: 0.4 };
+const DEFAULT_SCALE = { campaign: 1, endless: 0.4, daily: 0.4 };
 
-export function loadScores(mode = 'campaign') {
+export function loadScores(mode = 'campaign', day = today()) {
   try {
-    const s = JSON.parse(localStorage.getItem(scoreKey(mode)) || 'null');
+    let s = JSON.parse(localStorage.getItem(scoreKey(mode)) || 'null');
+    if (mode === 'daily') s = s?.day === day ? s.list : null; // yesterday's street is gone
     if (Array.isArray(s) && s.length) return s.slice(0, 10);
   } catch { /* fresh table */ }
   return DEFAULT_SCORES.map((e) => ({ ...e, score: e.score * DEFAULT_SCALE[mode] }));
 }
 
-export function saveScores(list, mode = 'campaign') {
-  try { localStorage.setItem(scoreKey(mode), JSON.stringify(list.slice(0, 10))); } catch { /* private mode */ }
+export function saveScores(list, mode = 'campaign', day = today()) {
+  const top = list.slice(0, 10);
+  try { localStorage.setItem(scoreKey(mode), JSON.stringify(mode === 'daily' ? { day, list: top } : top)); } catch { /* private mode */ }
 }
 
 export class Attract {
@@ -75,15 +78,16 @@ export class Attract {
     this.storyChars = 0;
     this.slammed = false;
     const onOff = (v) => (v ? this.tr('on') : this.tr('off'));
+    const fixed = () => this.game.settings.mode === 'daily'; // the same street for everyone
     this.rows = [
       { key: 'mode', label: 'setMode', fmt: (v) => modeLabel(this.game.settings.lang, v), step: (v, d) => cycle(MODE_ORDER, v, d) },
       { key: 'startStage', label: 'setStart', hide: () => this.game.settings.mode !== 'campaign', fmt: (v) => this.tr('stage', v + 1), step: (v, d) => cycle([...STAGES.keys()], v, d) },
-      { key: 'speed', label: 'setSpeed', fmt: (v) => Math.round(v * 100) + '%',
+      { key: 'speed', label: 'setSpeed', hide: fixed, fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
-      { key: 'horde', label: 'setHorde', fmt: (v) => Math.round(v * 100) + '%',
+      { key: 'horde', label: 'setHorde', hide: fixed, fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
       { key: 'lang', label: 'setLang', fmt: (v) => LANGS[v].name, step: (v, d) => cycle(LANG_ORDER, v, d) },
-      { key: 'theme', label: 'setTheme', fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
+      { key: 'theme', label: 'setTheme', hide: fixed, fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
       { key: 'umlauts', label: 'setUmlauts', fmt: (v) => (v ? 'ÄÖÜ' : 'AE OE UE'), step: (v) => !v, hide: () => this.game.settings.lang !== 'de' },
       { key: 'crt', label: 'setCrt', fmt: onOff, step: (v) => !v },
       { key: 'calm', label: 'setCalm', fmt: (v) => (v ? this.tr('effectsCalm') : this.tr('effectsFull')), step: (v) => !v },
@@ -101,7 +105,7 @@ export class Attract {
 
   applySettings() {
     const s = this.game.settings;
-    configureWords({ lang: s.lang, theme: s.theme, umlauts: s.umlauts });
+    configureWords({ lang: s.lang, theme: s.mode === 'daily' ? 'mixed' : s.theme, umlauts: s.umlauts });
     this.game.applyEffects();
     this.game.sfx.setVolume(s.volume);
     this.game.announcer.volume = s.volume;
@@ -333,22 +337,22 @@ export class Attract {
 
   // high-score bookkeeping
   qualifies(score) {
-    const list = loadScores(this.game.mode);
+    const list = loadScores(this.game.mode, this.game.day);
     return list.length < 10 || score > list[list.length - 1].score;
   }
 
   record(name, score) {
-    const list = loadScores(this.game.mode);
+    const list = loadScores(this.game.mode, this.game.day);
     list.push({ name, score });
     list.sort((a, b) => b.score - a.score);
     this.freshScore = list.findIndex((e) => e.name === name && e.score === score);
-    saveScores(list, this.game.mode);
+    saveScores(list, this.game.mode, this.game.day);
     this.drawScores();
   }
 }
 
 export function modeLabel(lang, mode) {
-  return { campaign: tr(lang, 'campaign'), endless: tr(lang, 'endless') }[mode];
+  return { campaign: tr(lang, 'campaign'), endless: tr(lang, 'endless'), daily: tr(lang, 'daily') }[mode];
 }
 
 function cycle(list, v, d) {

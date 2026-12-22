@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { Zombie } from './zombie.js';
 import { Floater } from './floater.js';
 import { Fx } from './fx.js';
-import { pickWord, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
+import { pickWord, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
 import { STAGES, KINDS, PICKUPS } from './levels.js';
 import { createRoute } from './modes.js';
+import { seededRandom, today } from './rng.js';
 import { Attract, loadSettings, loadScores, modeLabel } from './attract.js';
 import { Announcer } from './announcer.js';
 
@@ -24,10 +25,10 @@ const NUMBERS = {
 };
 const BOSS_VOLLEY = { gondolier: { prop: 'fish', n: 1 }, chef: { prop: 'cleaver', n: 2 }, chancellor: { prop: 'coin', n: 3 } };
 
-function rand(a, b) { return a + Math.random() * (b - a); }
-function weighted(mix) {
+function rand(a, b, rng = Math.random) { return a + rng() * (b - a); }
+function weighted(mix, rng) {
   const entries = Object.entries(mix);
-  let r = Math.random() * entries.reduce((n, [, w]) => n + w, 0);
+  let r = rng() * entries.reduce((n, [, w]) => n + w, 0);
   for (const [k, w] of entries) { r -= w; if (r <= 0) return k; }
   return entries[0][0];
 }
@@ -102,6 +103,7 @@ export class Game {
     this.shakeT = 0;
 
     this.mode = 'campaign';
+    this.day = today();
     this.route = createRoute('campaign');
     this.fightIdx = 0;
     this.spawned = 0;
@@ -185,8 +187,17 @@ export class Game {
     for (const part of [this.post, this.world, this.gun, this.fx]) if (part) part.calm = !!calm;
   }
 
-  waveCount() { return Math.max(3, Math.round(this.fight.count * this.settings.horde)); }
-  waveSimult() { return Math.max(1, Math.round(this.fight.simult * this.settings.horde)); }
+  // the daily run is the same for everyone, whatever their settings
+  get speed() { return this.mode === 'daily' ? 1 : this.settings.speed; }
+  get horde() { return this.mode === 'daily' ? 1 : this.settings.horde; }
+  // Dice for one decision. In the daily run they are loaded: the n-th ghoul of
+  // a district rolls the same however fast the ones before it went down.
+  dice(what, n) {
+    return this.mode === 'daily' ? seededRandom(this.day, this.fightIdx, what, n) : Math.random;
+  }
+
+  waveCount() { return Math.max(3, Math.round(this.fight.count * this.horde)); }
+  waveSimult() { return Math.max(1, Math.round(this.fight.simult * this.horde)); }
   ghouls() { return this.zombies.filter((z) => !z.isFloater); }
 
   // ---------------- state helpers ----------------
@@ -251,20 +262,22 @@ export class Game {
     this.clearField();
     this.baseZ = 0;
     this.mode = this.demo ? 'campaign' : this.settings.mode;
-    this.route = createRoute(this.mode, { startStage: this.demo ? 0 : this.settings.startStage });
+    this.day = today();
+    this.route = createRoute(this.mode, { startStage: this.demo ? 0 : this.settings.startStage, day: this.day });
+    configureWords({ theme: this.mode === 'daily' ? 'mixed' : this.settings.theme });
     this.fightIdx = this.route.start;
     $('blackout').classList.remove('on');
     this.hp = MAX_HP;
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;
     this.keys = new KeyStats();
-    practiseLetters(this.demo ? {} : practiceWeights(loadKeys()));
+    practiseLetters(this.demo || this.mode === 'daily' ? {} : practiceWeights(loadKeys()));
     this.nextLife = EXTRA_LIFE_EVERY;
     this.freezeT = 0; this.doubleT = 0;
     this.usedPhrases = [];
     this.slowmo = 0;
     this.resetStageStats();
-    this.hiScore = loadScores(this.mode)[0]?.score ?? 0;
+    this.hiScore = loadScores(this.mode, this.day)[0]?.score ?? 0;
     this.showScreen(null);
     this.announcer.clear();
     this.sfx.setMode('game');
@@ -292,6 +305,8 @@ export class Game {
     this.hud.wavelabel.textContent = this.fightLabel();
     if (this.mode === 'endless') {
       this.banner(this.tr('wave', this.fightIdx + 1), f.sub[this.lang], this.fightIdx === 0 ? this.modeLabel() : '');
+    } else if (this.mode === 'daily') {
+      this.banner(st.name[this.lang], f.sub[this.lang], this.fightIdx === 0 ? this.modeLabel() : '');
     } else if (f.area === 0) {
       this.banner(st.name[this.lang], f.sub[this.lang], this.tr('stage', f.stage + 1));
       this.say(`Stage ${NUMBERS.en[f.stage]}`, `Level ${NUMBERS.de[f.stage]}`);
@@ -308,6 +323,7 @@ export class Game {
   fightLabel() {
     const f = this.fight;
     if (this.mode === 'endless') return `${this.modeLabel()} ${this.fightIdx + 1}`;
+    if (this.mode === 'daily') return `${this.modeLabel()} ${this.fightIdx + 1}/4`;
     return `${STAGES[f.stage].name[this.lang]} ${f.stage + 1}-${f.type === 'boss' ? 'BOSS' : f.area + 1}`;
   }
 
@@ -359,10 +375,10 @@ export class Game {
   nextPhrase() {
     const pool = this.bossPhrases.filter((p) => !this.usedPhrases.includes(p));
     const list = pool.length ? pool : this.bossPhrases;
-    this.phrase = list[Math.floor(Math.random() * list.length)];
+    this.phrase = list[Math.floor(this.dice('phrase', this.usedPhrases.length)() * list.length)];
     this.usedPhrases.push(this.phrase);
     this.phraseProgress = 0;
-    this.phraseTimeMax = (5 + this.phrase.length * 0.33) / this.settings.speed;
+    this.phraseTimeMax = (5 + this.phrase.length * 0.33) / this.speed;
     this.phraseTimer = this.phraseTimeMax;
     this.hud.phrasebox.style.display = 'block';
     this.drawPhrase();
@@ -392,9 +408,9 @@ export class Game {
     this.sfx.whoosh();
     for (let i = 0; i < n; i++) {
       const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
-      const word = pickWord(i === 0 ? 1 : 0, inUse);
+      const word = pickWord(i === 0 ? 1 : 0, inUse, this.dice('volley', `${this.phrasesDone}-${i}`));
       const to = this.camera.position.clone().add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.3, 0.1), -0.6));
-      const time = (3.2 + i * 0.5 + word.length * 0.18) / this.settings.speed;
+      const time = (3.2 + i * 0.5 + word.length * 0.18) / this.speed;
       const p = new Floater(word, 'projectile', { prop: v.prop, from, to, time, delay: i * 0.45, slot: i % 2 }, Zombie.env);
       this.scene.add(p.group);
       this.zombies.push(p);
@@ -468,7 +484,7 @@ export class Game {
     ];
     const total = rows.reduce((n, r) => n + r[2], 0);
     this.tally = { rows, total, shown: 0, counted: 0, t: 0, done: false };
-    $('tally-name').textContent = `${this.tr('stage', this.fight.stage + 1)} — ${STAGES[this.fight.stage].name[this.lang]}`;
+    $('tally-name').textContent = this.mode === 'daily' ? this.modeLabel() : `${this.tr('stage', this.fight.stage + 1)} — ${STAGES[this.fight.stage].name[this.lang]}`;
     $('tally-table').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${num(this.lang, r[2])}</td></tr>`).join('')
       + `<tr class="total"><td>${this.tr('bonus')}</td><td></td><td id="tally-total">0</td></tr>`;
     this.showScreen('tally');
@@ -506,7 +522,10 @@ export class Game {
     // make sure the whole bonus landed even if the count was skipped
     if (this.tally.counted < this.tally.total) { this.score += this.tally.total - this.tally.counted; this.tally.counted = this.tally.total; }
     this.checkExtraLife();
-    if (!this.route.fight(this.fightIdx + 1)) { this.showEnding(); return; } // that was the last one
+    if (!this.route.fight(this.fightIdx + 1)) { // that was the last one
+      if (this.mode === 'campaign') this.showEnding(); else this.showResults();
+      return;
+    }
     this.showScreen(null);
     this.resetStageStats();
     this.advanceFrom = this.baseZ;
@@ -518,8 +537,8 @@ export class Game {
     const acc = this.hits + this.misses > 0 ? (100 * this.hits) / (this.hits + this.misses) : 100;
     const minutes = Math.max(this.typeTime / 60, 0.01);
     const wpm = Math.round(this.hits / 5 / minutes);
-    $('r-mode').textContent = this.mode === 'endless'
-      ? `${this.modeLabel()} — ${this.tr('wave', this.fightIdx + 1)}` : this.modeLabel();
+    const detail = { endless: this.tr('wave', this.fightIdx + 1), daily: this.day }[this.mode];
+    $('r-mode').textContent = [this.modeLabel(), detail].filter(Boolean).join(' — ');
     $('r-score').textContent = num(this.lang, this.score);
     $('r-acc').textContent = num(this.lang, acc, 1) + '%';
     $('r-combo').textContent = this.maxCombo;
@@ -1059,20 +1078,25 @@ export class Game {
   spawnZombie() {
     const f = this.fight;
     const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
-    const kind = weighted(f.mix);
-    const word = pickWord(f.tier + KINDS[kind].tier, inUse);
+    // roll everything up front so that no roll depends on another's outcome
+    const dice = this.dice('ghoul', this.spawned);
+    const kind = weighted(f.mix, dice);
+    const pace = rand(f.speed[0], f.speed[1], dice);
+    const special = dice(), side = dice(), depth = dice();
+    const word = pickWord(f.tier + KINDS[kind].tier, inUse, dice);
     const late = f.stage > 0 || f.area > 0;
-    const coffee = kind === 'walker' && late && this.hp < MAX_HP && Math.random() < 0.1;
-    const riser = kind === 'walker' && !coffee && late && Math.random() < 0.3;
-    const speed = rand(f.speed[0], f.speed[1]) * KINDS[kind].speed * this.settings.speed;
+    const coffee = kind === 'walker' && late && this.hp < MAX_HP && special < 0.1;
+    const riser = kind === 'walker' && !coffee && late && special > 0.7;
+    const speed = pace * KINDS[kind].speed * this.speed;
     let z;
     if (riser) {
       // it comes up out of the canal, soaked dark
-      z = new Zombie(word, rand(13.5, 15.5), this.baseZ - rand(12, 24), speed, { tint: 0x5c6a54 });
+      z = new Zombie(word, 13.5 + side * 2, this.baseZ - 12 - depth * 12, speed, { tint: 0x5c6a54 });
       z.beginRise();
     } else {
-      const dist = kind === 'runner' ? rand(32, 40) : kind === 'crawler' ? rand(17, 24) : rand(26, 36);
-      z = new Zombie(word, this.camera.position.x + rand(-7, 7), this.baseZ - dist, speed, {
+      const [near, far] = { runner: [32, 40], crawler: [17, 24] }[kind] ?? [26, 36];
+      const dist = near + depth * (far - near);
+      z = new Zombie(word, this.camera.position.x - 7 + side * 14, this.baseZ - dist, speed, {
         kind, special: coffee ? 'coffee' : null,
       });
     }
@@ -1083,10 +1107,12 @@ export class Game {
   }
 
   spawnPickup() {
-    const types = Object.keys(PICKUPS).filter((t) => t !== 'medkit' || this.hp < MAX_HP);
-    const type = types[Math.floor(Math.random() * types.length)];
+    const dice = this.dice('pickup', this.pickupsLeft);
+    const types = Object.keys(PICKUPS);
+    let type;
+    do type = types[Math.floor(dice() * types.length)]; while (type === 'medkit' && this.hp >= MAX_HP);
     const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
-    const word = pickWord(Math.min(1, this.fight.tier), inUse);
+    const word = pickWord(Math.min(1, this.fight.tier), inUse, dice);
     const p = new Floater(word, 'pickup', { type, z: this.baseZ - rand(13, 19) }, Zombie.env);
     this.scene.add(p.group);
     this.zombies.push(p);
@@ -1354,7 +1380,7 @@ export class Game {
         if (alive === 0 && this.spawned > 0) this.spawnTimer = Math.min(this.spawnTimer, 0.35);
         if (this.spawned < this.waveCount() && alive < this.waveSimult() && this.spawnTimer <= 0) {
           this.spawnZombie();
-          this.spawnTimer = rand(1.0, 1.9) / this.settings.speed;
+          this.spawnTimer = rand(1.0, 1.9, this.dice('pause', this.spawned)) / this.speed;
         }
         this.pickupTimer -= dt;
         if (this.pickupsLeft > 0 && this.pickupTimer <= 0) {

@@ -40,9 +40,9 @@ export function configureWords({ lang, theme, umlauts }) {
 // Words with these letters come up more often (see keys.js).
 export function practiseLetters(weights) { practice = weights; }
 
-function pickFrom(words) {
+function pickFrom(words, rng) {
   const weights = words.map((w) => [...new Set(w)].reduce((n, ch) => n + 3 * (practice[ch] ?? 0), 1));
-  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  let r = rng() * weights.reduce((a, b) => a + b, 0);
   return words[weights.findIndex((w) => (r -= w) < 0)] ?? words.at(-1);
 }
 
@@ -73,16 +73,23 @@ export function wordCount() { return tiers.reduce((n, t) => n + t.length, 0); }
 // Guarantees the returned word never shares a first letter with any word in
 // use, so lock-on targeting is always unambiguous. Falls back to neighboring
 // tiers if the requested pool has no safe candidates left.
-export function pickWord(tier, inUse) {
+//
+// The first roll that fits wins, so with seeded dice the choice only depends
+// on what else is on the street when a word would really clash.
+export function pickWord(tier, inUse, rng = Math.random) {
   const t = Math.max(0, Math.min(tier, TIER_COUNT - 1));
   const used = new Set(inUse);
   const firsts = new Set(inUse.map((w) => w[0]));
   const tierOrder = [t, t - 1, t + 1, t - 2, t + 2, t - 3, t + 3]
     .filter((i, idx, arr) => i >= 0 && i < TIER_COUNT && arr.indexOf(i) === idx);
+  for (let tries = 0; tries < 8; tries++) {
+    const w = pickFrom(tiers[t], rng);
+    if (!used.has(w) && !firsts.has(w[0])) return w;
+  }
   for (const ti of tierOrder) {
     const safe = tiers[ti].filter((w) => !used.has(w) && !firsts.has(w[0]));
-    if (safe.length) return pickFrom(safe);
+    if (safe.length) return pickFrom(safe, rng);
   }
   // more simultaneous targets than starting letters: give up on uniqueness
-  return pickFrom(tiers[t]);
+  return pickFrom(tiers[t], rng);
 }

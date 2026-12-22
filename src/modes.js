@@ -1,8 +1,9 @@
 // Ways to play. A mode decides which fight comes next on the rail and whether
 // coffee buys a second chance; the rules of a fight are the same everywhere.
 import { FIGHTS } from './levels.js';
+import { seededRandom } from './rng.js';
 
-export const MODE_ORDER = ['campaign', 'endless'];
+export const MODE_ORDER = ['campaign', 'endless', 'daily'];
 
 const AREAS = FIGHTS.filter((f) => f.type === 'area');
 
@@ -20,9 +21,24 @@ export function endlessFight(i) {
   };
 }
 
+// Three districts of rising difficulty and a boss, drawn by the calendar. The
+// Chancellor sits it out: his question belongs to the campaign's ending.
+export function dailyFights(day) {
+  const rng = seededRandom(day, 'route');
+  const draw = (list) => list[Math.floor(rng() * list.length)];
+  return [
+    ...[0, 1, 2].map((stage) => draw(AREAS.filter((a) => a.stage === stage))),
+    draw(FIGHTS.filter((f) => f.type === 'boss' && f.boss !== 'chancellor')),
+  ];
+}
+
 // fight(i) is the i-th fight on the rail, undefined past the end
-export function createRoute(mode, { startStage = 0 } = {}) {
+export function createRoute(mode, { startStage = 0, day } = {}) {
   if (mode === 'endless') return { start: 0, continues: false, fight: endlessFight };
+  if (mode === 'daily') {
+    const fights = dailyFights(day);
+    return { start: 0, continues: false, fight: (i) => fights[i] };
+  }
   return {
     start: FIGHTS.findIndex((f) => f.stage === startStage),
     continues: true,

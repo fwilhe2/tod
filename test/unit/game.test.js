@@ -3,6 +3,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIGHTS } from '../../src/levels.js';
 import { loadScores } from '../../src/attract.js';
+import { createRoute } from '../../src/modes.js';
 import { endings } from '../../src/words.js';
 import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
@@ -313,4 +314,50 @@ test('the campaign still sells coffee', () => {
   press(g, 'Enter');
   assert.equal(g.coffees, 1);
   assert.equal(g.state, 'intro');
+});
+
+test('the daily run sends the same ghouls to slow and fast typists', () => {
+  // kill each ghoul after a while and note who came; weak keys and speed
+  // settings must not matter either
+  const day = '2026-12-22';
+  const run = (patience, settings, keys) => {
+    const g = newGame({ settings: { mode: 'daily', ...settings } });
+    localStorage.setItem('tod-keys', JSON.stringify(keys));
+    g.startGame();
+    g.day = day;
+    g.route = createRoute('daily', { day });
+    g.startWave();
+    const came = [];
+    const spawn = g.spawnZombie.bind(g);
+    g.spawnZombie = () => { spawn(); const z = g.zombies.at(-1); came.push(`${z.kind} ${z.word}`); };
+    for (let i = 0; i < 400 && g.fightIdx === 0 && g.state !== 'advance'; i++) {
+      step(g, patience);
+      const z = g.ghouls().find((o) => o.state !== 'dying' && o.state !== 'rise');
+      if (z) g.killZombie(z);
+      g.hp = 5;
+    }
+    return came;
+  };
+  const fast = run(0.2, {}, {}), slow = run(1.5, { speed: 2, horde: 2, theme: 'tech' }, { e: [1, 20] });
+  assert.equal(fast.length, slow.length);
+  // a word may differ where it would have clashed with one still on the street
+  const same = fast.filter((z, i) => z === slow[i]).length;
+  assert.ok(same / fast.length > 0.6, `${same} of ${fast.length} alike: ${fast} / ${slow}`);
+  assert.deepEqual(fast.map((z) => z.split(' ')[0]), slow.map((z) => z.split(' ')[0]));
+});
+
+test('the daily run ends with the tally and the report, and its scores last a day', () => {
+  const g = newGame({ settings: { mode: 'daily' } });
+  g.startGame();
+  for (let i = 0; i < 3; i++) { clearWave(g); stepUntil(g, ['intro', 'boss']); }
+  assert.equal(g.state, 'boss');
+  g.bossHP = 1;
+  type(g, g.phrase);
+  assert.equal(stepUntil(g, 'results'), 'results');
+  g.score = 999999;
+  press(g, 'Enter');
+  type(g, 'abc');
+  press(g, 'Enter');
+  assert.equal(loadScores('daily', g.day)[0].name, 'ABC');
+  assert.notEqual(loadScores('daily', '1999-01-01')[0].name, 'ABC');
 });

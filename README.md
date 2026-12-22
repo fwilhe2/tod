@@ -49,6 +49,9 @@ districts each**, and put down a giant at the end of every stage:
   - **Campaign** — the three stages. **START AT** skips ahead to a later one.
   - **Endless** — district after district, faster and with longer words every
     lap, until you drop. No continues.
+  - **Daily run** — three districts and a boss picked by the date, with the same
+    ghouls and words for everyone playing in the same language. One life's worth
+    of hearts, fixed speed, and a score table that is wiped at midnight.
 - `Esc` pauses, and so does switching to another window. `Enter` confirms /
   continues (continues cost coffee — you have nine seconds to decide).
 
