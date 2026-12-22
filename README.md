@@ -14,11 +14,13 @@ the Bureau of Ergonomic Defense, armed with a field keyboard wired to a car
 battery on your back. Fight up the canal through **three stages of three
 districts each**, and put down a giant at the end of every stage:
 
-1. **The Quayside** → **Big Beppe, "The Gondolier"** (throws rotten fish)
-2. **The Night Market** → **Madame Griselda, "The Head Chef"** (throws cleavers)
+1. **The Quayside** → **Big Beppe, "The Gondolier"** — throws rotten fish, floods
+   the street and rams you with his boat
+2. **The Night Market** → **Madame Griselda, "The Head Chef"** — throws cleavers
+   and sets fire to the market around her
 3. **The Counting House** → **Aurelius Vane, "The Chancellor"** — a banking
-   tycoon with strong opinions about compound interest and the apocalypse
-   (throws gold coins, then asks you a question).
+   tycoon with strong opinions about compound interest and the apocalypse.
+   Throws gold coins, does not die the first time, and then asks you a question.
 
 ## How to play
 
@@ -28,8 +30,12 @@ districts each**, and put down a giant at the end of every stage:
   break your combo (and your accuracy grade). A tag turns red when its ghoul
   is close enough to hurt you.
 - Locked on to the wrong one? `Backspace` lets go, at the price of your combo.
-- Don't let them reach you — you have 5 hearts. A ghoul that lands a hit is
-  knocked back and gets a fresh start on its word.
+- Don't let them reach you — you have 5 hearts. A ghoul that does **grabs hold of
+  you**: type the panic word before it bites, and shove it off.
+- **Wounds matter.** Shoot a leg off and it comes on crawling. Without arms it can
+  only bite.
+- **They come from everywhere:** up the street, out of the canal, through doors and
+  windows, and over the parapets of balconies.
 - **Know your enemy:**
   - **Walker** — slow, stupid, persistent. Some climb dripping out of the canal.
   - **Runner** — sprints at you with short words.
@@ -37,12 +43,27 @@ districts each**, and put down a giant at the end of every stage:
   - **Bloater** — glowing green gut; pop it and the blast takes nearby ghouls
     with it (chain kills score big). Let it reach you and it bursts in your face.
   - **Brute** — a hard-hatted giant with long words that hits for two hearts.
+  - **Screamer** — as long as she screams, everybody's words are scrambled.
+  - **Ghost** — its word fades away. Remember it.
+  - **Riot cop** — his word runs backwards, and his shield stops bullets.
   - **Barista** — amber eyes, still carrying the cup; drop it for a heart.
+- **Survivors** run through the horde with something right behind them. Type their
+  word in time and they give you a heart or a spare battery. Whoever gets caught
+  gets up again as one of them.
+- **Overdrive:** clean streaks charge the battery on your back. When it is full,
+  `Enter` discharges it, and for a few seconds every letter jumps on to the ghouls
+  nearby and burns letters off their words.
+- **Street signs** come down before some districts. Type one to fight the next
+  district in the **theatre**, the **crypt** or the **bank vault**, each with its own
+  ways in, company and reward, or walk on and stay in the rain.
+- **Blackouts:** in some districts the power fails for a while. Then there are muzzle
+  flashes, lightning, and eyes.
 - **Power-up canisters** drift over the street — type their word to grab them:
   **medkit** (+1 heart), **napalm** (clears the street), **freeze** (the horde
   moves through syrup), **double score**.
 - **Boss fights:** type the boss's doom-laden sentences before the amber timer
-  runs out, and shoot down everything it throws at you in between.
+  runs out, and deal with whatever they come up with in between: things thrown at
+  you, a boat with words on its bow, fire creeping along the ground, debt collectors.
 - **Three endings**, decided by how you answer the Chancellor's final
   question — truthfully, greedily, or strangely.
 - **MODE** on the title screen:
@@ -52,6 +73,10 @@ districts each**, and put down a giant at the end of every stage:
   - **Daily run** — three districts and a boss picked by the date, with the same
     ghouls and words for everyone playing in the same language. One life's worth
     of hearts, fixed speed, and a score table that is wiped at midnight.
+- **DIFFICULTY** goes from 1 to 10: how fast they come, how many, how long their
+  words are, and what they are worth. Five is what the game was made for. It also
+  goes to **11**: a sea of them, a storm that never ends, and no medkits, extra
+  lives or coffee.
 - `Esc` pauses, and so does switching to another window. `Enter` confirms /
   continues (continues cost coffee — you have nine seconds to decide).
 
@@ -136,7 +161,7 @@ on a real GPU.
   its own fog, mist, rain, cloud cover and moon.
 - **The horde:** the dead are sculpted at startup, not loaded. Simple volumes
   melt into each other as a signed distance field, and surface nets wrap one
-  skin around the result: five body types with ribs, knuckles and sunken
+  skin around the result: seven body types with ribs, knuckles and sunken
   cheeks, a jaw on its hinge, and clothes that are cut to fit and draped over
   them. Shaders do the rest per ghoul, without a single texture seam: fraying
   hems, holes, stripes and checks, settled blood, wounds that open down to the
@@ -148,6 +173,10 @@ on a real GPU.
   pelvis hangs over whichever stands. Crawlers haul themselves along by hands
   that keep their grip, bullets push, and the dead topple over backwards or
   crumple onto their knees and face.
+- **Off the street:** theatre, crypt and vault are built when you walk in and thrown
+  away when you leave, from merged boxes, tubes and folded planes with painted
+  damask, skull niches, deposit boxes and marble, and floors that share the mirror
+  pass. `src/places.js` has all three.
 - **Gore:** instanced blood droplets, bouncing gibs, drying splatter decals,
   spark streaks, red mist and muzzle smoke.
 - **The sidearm:** a bevelled pistol with green tritium night sights and
@@ -165,7 +194,8 @@ on a real GPU.
   mode where the game demos itself.
 - **Audio:** all WebAudio synthesis — an adaptive four-layer score (sub
   pulse, bass, creeping arpeggio, hats and dissonance) that follows how
-  close the horde is, layered gunshots that pitch up with your combo,
+  close the horde is, a solo that you play with every correct letter and that
+  climbs with your combo, layered gunshots that pitch up with your combo,
   splats, panned zombie groans, thunder, a low-HP heartbeat, boss roars, a
   generated convolution reverb, and a wind-drone-and-bell ambience.
 - **Arcade layer:** the attract loop, high scores (kept in `localStorage`),
