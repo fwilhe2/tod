@@ -184,9 +184,12 @@ on a real GPU.
   pass. `src/places.js` has all three.
 - **Gore:** instanced blood droplets, bouncing gibs, drying splatter decals,
   spark streaks, red mist and muzzle smoke.
-- **The sidearm:** a bevelled pistol with green tritium night sights and
-  a glowing amber battery cell, reflecting a small generated environment
-  map, plus a lock-on reticle around the current target.
+- **The sidearm:** a service pistol modelled in millimetres (`src/pistol.js`),
+  with cut serrations, an open ejection port, edges worn to bare metal, tritium
+  night sights, an amber battery cell and a kill counter on the slide. The
+  slide, the hammer and the trigger move when it fires, and the gloved hand
+  around it is sculpted like the ghouls. Plus a lock-on reticle around the
+  current target.
 - **Frame rate:** instanced lamps and particles, bodies shared by all
   ghouls of a build, with simpler ones further down the street, and an
   automatic resolution step-down if frames run long (`?fixedq`

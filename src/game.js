@@ -1601,6 +1601,7 @@ export class Game {
     cam.updateMatrixWorld(true);
     this.gun.aimAt(this.aimLocal(cam));
     this.gun.volt = this.overdrive.glow;
+    this.gun.kills = this.kills;
     if (this.post) this.post.volt = this.overdrive.glow;
     this.gun.update(dt, this.time);
 
