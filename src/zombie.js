@@ -695,7 +695,9 @@ export class Zombie {
         break;
     }
 
-    this.label.position.y += (this.labelHeight() - this.label.position.y) * (1 - Math.exp(-dt * 5));
+    // up close, the tag comes down to where it can still be read
+    const tag = Math.min(this.labelHeight(), (1.6 + dist * 0.34) / this.scale);
+    this.label.position.y += (tag - this.label.position.y) * (1 - Math.exp(-dt * 5));
     if (!this.isBoss) this.corpse.detail(dist < (this.corpse.near ? 9 : 8) && this.rank < 5, this.rank < 8);
 
     // everything above moves the ghoul; its limbs keep up on their own
