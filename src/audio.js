@@ -85,12 +85,57 @@ export class Sfx {
     if (time < this.soloAt) return;
     this.soloAt = time + eighth / 2 - 0.01;
     const f = this.solo.play(ch, combo, step), hot = Math.min(1, combo / 60);
+    if (this.overdrive) { // now it's a guitar
+      for (const k of [1, 1.004]) this.mtone(time, 0.34, 'sawtooth', f * 0.94, 0.5, f * k, this.amp);
+      return;
+    }
     this.mtone(time, 0.26 + hot * 0.12, 'triangle', f, 0.16, null, this.lead);
     if (combo >= 10) this.mtone(time, 0.18, 'square', f, 0.02 + hot * 0.03, null, this.lead);
     if (combo >= 50) this.mtone(time, 0.3, 'sawtooth', f * 0.985, 0.04, f, this.lead);
   }
 
-  eighth() { return 60 / (this.mode === 'title' ? 132 : 92) / 2; }
+  eighth() { return 60 / (this.mode === 'title' ? 132 : this.overdrive ? 138 : 92) / 2; }
+
+  // half as fast again, and everything through a burning amplifier
+  setOverdrive(on) {
+    if (!this.ctx || !!this.overdrive === on) return;
+    this.overdrive = on;
+    if (!this.amp) {
+      const curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 9);
+      this.amp = this.ctx.createWaveShaper();
+      this.amp.curve = curve;
+      const cab = this.ctx.createBiquadFilter(); // the speaker takes the fizz off
+      cab.type = 'lowpass';
+      cab.frequency.value = 3200;
+      const level = this.ctx.createGain();
+      level.gain.value = 0.11;
+      this.amp.connect(cab).connect(level).connect(this.master);
+      level.connect(this.verb);
+    }
+    this.musicGain.gain.setTargetAtTime(on ? 1.1 : this.intensity > 0 ? 0.85 : 0.0001, this.now(), 0.1);
+  }
+
+  // galloping power chords and a kit that has had enough
+  playOverdriveStep(s, t) {
+    const root = GROUND[barOf(s)], e = this.eighth();
+    const chug = (at, len, k = 1) => { for (const m of [2, 3, 4]) this.mtone(at, len, 'sawtooth', root * m * (1 + (m - 3) * 0.002), 0.3 * k, null, this.amp); };
+    if (s % 4 === 0) chug(t, e * 1.3);
+    else { chug(t, e * 0.35, 0.7); chug(t + e / 2, e * 0.35, 0.7); }
+    if (s % 2 === 0) this.mtone(t, 0.16, 'sine', 120, 0.7, 38);  // double kick
+    this.mtone(t + e / 2, 0.1, 'sine', 100, 0.35, 40);
+    if (s % 8 === 4) { this.mnoise(t, 0.16, 1500, 0.3); this.mtone(t, 0.1, 'triangle', 210, 0.3, 120); } // snare
+    this.mnoise(t, 0.03, 6500, 0.07);
+    if (s % 32 === 0) this.mnoise(t, 1.1, 4200, 0.16);           // crash
+  }
+
+  // the battery is full
+  charged() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.tone(t, 0.7, 'sawtooth', 60, 480, 0.12, 0.4);
+    [659, 988, 1319].forEach((f, i) => this.tone(t + 0.35 + i * 0.07, 0.3, 'square', f, null, 0.06, 0.5));
+  }
 
   mtone(t, dur, type, f0, peak, f1, out = this.musicGain) {
     const o = this.ctx.createOscillator();
@@ -128,6 +173,7 @@ export class Sfx {
 
   playStep(s, t) {
     if (this.mode === 'title') { this.playTitleStep(s, t); return; }
+    if (this.overdrive) { this.playOverdriveStep(s, t); return; }
     const I = this.intensity;
     if (!I) return;
     const root = GROUND[barOf(s)];

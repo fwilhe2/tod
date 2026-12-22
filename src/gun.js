@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // hand, bottom-right of frame. Muzzle flash + point light + recoil on fire.
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const VOLT = new THREE.Color(0x40a8ff);
 
 function flashTexture() {
   const cv = document.createElement('canvas');
@@ -313,5 +314,10 @@ export class Gun {
     this.slide.position.z = 0.075 + r * 0.05;
     // the cell breathes, and surges on each shot
     this.cellMat.emissiveIntensity = 1.6 + Math.sin(time * 3.1) * 0.4 + Math.sin(time * 17) * 0.1 + this.flashLife * 4;
+    // overdrive: the whole rig hums blue
+    const volt = this.volt ?? 0;
+    this.cellMat.emissive.setHex(0xffa030).lerp(VOLT, volt);
+    this.cellMat.emissiveIntensity += volt * (3 + Math.sin(time * 41) * 1.5);
+    this.flashLight.color.setHex(0xffc866).lerp(VOLT, volt);
   }
 }

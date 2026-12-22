@@ -22,6 +22,7 @@ const GradeShader = {
     lowHP: { value: 0 },    // 0..1 persistent danger tint
     tSplat: { value: null }, // blood on the lens (alpha = coverage)
     splat: { value: 0 },
+    volt: { value: 0 },     // 0..1 overdrive: blue fire around the edges
     crt: { value: 0 },      // arcade-monitor mode: curvature, scanlines, shadow mask
   },
   vertexShader: /* glsl */`
@@ -33,7 +34,7 @@ const GradeShader = {
   `,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse, tSplat;
-    uniform float time, hurt, punch, lowHP, splat, crt;
+    uniform float time, hurt, punch, lowHP, splat, crt, volt;
     uniform vec2 resolution;
     varying vec2 vUv;
 
@@ -83,6 +84,14 @@ const GradeShader = {
       float danger = clamp(hurt + lowHP * (0.35 + 0.15 * sin(time * 5.0)), 0.0, 1.0);
       col = mix(col, vec3(l * 1.1, l * 0.25, l * 0.2), hurt * 0.55);
       col = mix(col, vec3(0.45, 0.0, 0.02), edge * danger * 0.75);
+
+      // overdrive: cold light creeping in from the edges, and harder contrast
+      if (volt > 0.001) {
+        float a = atan(c.y, c.x), n = hash(floor(vec2(a * 22.0, time * 14.0)));
+        float rim = smoothstep(0.1, 0.62, r2 * 2.0 + (n - 0.5) * 0.16);
+        col = mix(col, col * vec3(0.78, 1.02, 1.32), volt * 0.6);
+        col += vec3(0.1, 0.42, 0.9) * rim * volt * (0.55 + 0.25 * sin(time * 23.0));
+      }
 
       // vignette
       col *= 1.0 - smoothstep(0.18, 0.75, r2 * 1.6) * 0.62;
@@ -196,6 +205,7 @@ export function createPost(renderer, scene, camera) {
     hurt: 0,
     punch: 0,
     lowHP: 0,
+    volt: 0,
     crt: 0,
     calm: false, // no lens punch, softer damage flash
     splatK: 0,
@@ -217,6 +227,7 @@ export function createPost(renderer, scene, camera) {
       u.splat.value = Math.min(1, this.splatK * 1.5);
       u.time.value = time;
       u.crt.value = this.crt;
+      u.volt.value = this.volt * (this.calm ? 0.3 : 1);
       u.hurt.value = this.hurt * (this.calm ? 0.35 : 1);
       u.punch.value = this.calm ? 0 : this.punch;
       u.lowHP.value += (this.lowHP - u.lowHP.value) * Math.min(1, dt * 3);

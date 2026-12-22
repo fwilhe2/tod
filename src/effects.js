@@ -1,6 +1,7 @@
 // One-off objects that fly through the scene and vanish: tracers, shells, shot-off
 // limbs, shock rings, score popups. Mass particles are in fx.js.
 import * as THREE from 'three';
+import { Arcs } from './arcs.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -15,6 +16,7 @@ export class Effects {
     this.camera = camera;
     this.gun = gun;
     this.fx = fx;
+    this.arcs = new Arcs(scene);
     this.live = []; // {kind, obj, life, ttl, vel?}
     this.hotTracers = false; // double-score tint
   }
@@ -138,6 +140,7 @@ export class Effects {
   }
 
   update(dt) {
+    this.arcs.update(dt, this.camera.position, this.fx.calm);
     for (let i = this.live.length - 1; i >= 0; i--) {
       const fx = this.live[i];
       fx.life += dt;

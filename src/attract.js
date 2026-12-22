@@ -119,7 +119,7 @@ export class Attract {
     this.drawScores();
     $('howto-text').innerHTML = LANGS[s.lang].howto
       + '<br/><br/>' + Object.entries(PICKUPS).map(([, p]) => `<b style="color:${p.css}">&#9632;</b> ${p[s.lang]}`).join('<br/>')
-      + `<br/><br/><b>ESC</b> ${this.tr('keyPause')} &nbsp; <b>ENTER</b> ${this.tr('keyContinue')} &nbsp; <b>BACKSPACE</b> ${this.tr('keyDrop')}`;
+      + `<br/><br/><b>ESC</b> ${this.tr('keyPause')} &nbsp; <b>BACKSPACE</b> ${this.tr('keyDrop')}<br/><b>ENTER</b> ${this.tr('keyContinue')}, ${this.tr('keyOverdrive')}`;
   }
 
   drawSettings() {

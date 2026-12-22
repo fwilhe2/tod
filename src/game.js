@@ -13,6 +13,7 @@ import { seededRandom, today } from './rng.js';
 import { Attract, loadSettings, loadScores, modeLabel } from './attract.js';
 import { Announcer } from './announcer.js';
 import { Grapple } from './grapple.js';
+import { Overdrive } from './overdrive.js';
 
 const ADVANCE_DIST = 26;
 const RAIL_END = -330; // the street is 440 long, keep some of it ahead
@@ -72,6 +73,7 @@ export class Game {
     this.fx = new Fx(scene); // instanced blood, gibs, decals, sparks, smoke
     this.effects = new Effects(scene, camera, gun, this.fx); // tracers, limbs, shells, rings, popups
     this.reticle = new Reticle(scene);
+    this.overdrive = new Overdrive(this); // the battery on your back
     this.baseZ = 0;      // camera rail position
     this.advanceFrom = 0;
     this.shakeT = 0;
@@ -252,6 +254,8 @@ export class Game {
     this.nextLife = EXTRA_LIFE_EVERY;
     this.freezeT = 0; this.doubleT = 0;
     this.usedPhrases = [];
+    this.overdrive.reset();
+    this.sfx.setOverdrive(false);
     this.slowmo = 0;
     this.resetStageStats();
     this.hiScore = loadScores(this.mode, this.day)[0]?.score ?? 0;
@@ -571,6 +575,7 @@ export class Game {
     this.hideBanner();
     this.slowmo = 0;
     this.sfx.setIntensity(0);
+    this.sfx.setOverdrive(false);
     this.announcer.clear();
     this.showScreen('title');
     this.setState('title');
@@ -676,6 +681,7 @@ export class Game {
       else if (this.state === 'ending') this.showResults();
       else if (this.state === 'results') this.leaveResults();
       else if (this.state === 'tally') this.leaveTally();
+      else if (['playing', 'intro', 'volley', 'boss'].includes(this.state)) this.overdrive.discharge();
       return;
     }
 
@@ -780,6 +786,11 @@ export class Game {
     this.updateHUD();
   }
 
+  // overdrive: the end of the sentence goes up in sparks
+  burnPhrase() {
+    this.phrase = this.phrase.slice(0, -1).trimEnd();
+  }
+
   typeAnswer(ch) {
     const Q = this.question;
     if (this.answerLock === -1) {
@@ -839,6 +850,7 @@ export class Game {
     this.stage.maxCombo = Math.max(this.stage.maxCombo, this.combo);
     this.addScore(10 * this.multiplier());
     this.sfx.note(ch, this.combo);
+    this.overdrive.feed(this.multiplier());
     for (const [n, text, voice, kind] of COMBO_SHOUTS) {
       if (this.combo === n) { this.shout(text, kind, `${n} COMBO`); this.announcer.say(voice, { lang: 'en' }); }
     }
@@ -863,6 +875,7 @@ export class Game {
       this.effects.tracer(z);
       z.hit?.();
       this.reticle.pulse = 1;
+      this.overdrive.jump(z);
       // every landed letter strips a part off a regular ghoul
       if (!z.isBoss && !z.isFloater) {
         const part = z.shed();
@@ -892,7 +905,7 @@ export class Game {
     if (this.target === z) this.target = null;
     if (z.isPickup) { this.collectPickup(z); return; }
     if (z.isProjectile) { this.shootDown(z); return; }
-    if (z.tough && !opts.blast && this.cripple(z)) return;
+    if (z.tough && !opts.blast && !opts.arc && this.cripple(z)) return;
     const head = z.headWorldPos(new THREE.Vector3());
     let pts = 50 + z.word.length * 15;
     if (z.kind === 'brute') pts *= 2;
@@ -914,6 +927,7 @@ export class Game {
       // point-blank kills spatter the lens
       if (z.group.position.distanceTo(this.camera.position) < 4.5) this.post.splat('spatter');
     }
+    if (opts.arc) this.fx.spark(head, 26, 0x8ad8ff, 9);
     // the last letter takes the head clean off
     const skull = z.decapitate();
     if (skull) { this.effects.fling(skull, opts.blast ? 2.2 : 1.5); this.effects.fountain(z); }
@@ -1193,6 +1207,7 @@ export class Game {
 
     // power-up timers run in combat only
     if (['playing', 'intro', 'boss', 'volley'].includes(this.state)) {
+      this.overdrive.update(rawDt);
       if (this.freezeT > 0) this.freezeT = Math.max(0, this.freezeT - rawDt);
       if (this.doubleT > 0) this.doubleT = Math.max(0, this.doubleT - rawDt);
     }
@@ -1364,6 +1379,8 @@ export class Game {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
     this.gun.aimAt(this.aimLocal(cam));
+    this.gun.volt = this.overdrive.glow;
+    if (this.post) this.post.volt = this.overdrive.glow;
     this.gun.update(dt, this.time);
 
     this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple ? null : this.target, cam.position);

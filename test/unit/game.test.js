@@ -162,6 +162,60 @@ test('no hands, no hold: it bites at once', () => {
   assert.equal(g.grapple, null);
 });
 
+// an overdrive in full swing, with two ghouls out
+function discharged(g, words = ['crypt', 'moan']) {
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  g.pickupsLeft = 0;
+  const [a, b] = [onlyGhoul(g, words[0]), addGhoul(g, words[1])];
+  b.group.position.x = 3;
+  g.overdrive.charge = 1;
+  press(g, 'Enter');
+  assert.ok(g.overdrive.active);
+  return [a, b];
+}
+
+test('a long streak charges the battery, Enter discharges it', () => {
+  const g = newGame();
+  startPlaying(g);
+  press(g, 'Enter');
+  assert.ok(!g.overdrive.active, 'not without a charge');
+  let letters = 0;
+  while (!g.overdrive.ready && letters < 500) { type(g, onlyGhoul(g, 'graveyards').word); g.killed = 0; g.hp = 5; letters += 10; step(g, 0.1); g.state = 'playing'; }
+  assert.ok(letters >= 60 && letters <= 200, `${letters} letters`);
+  press(g, 'Enter');
+  assert.ok(g.overdrive.active);
+  step(g, 10);
+  assert.ok(!g.overdrive.active && g.overdrive.charge === 0);
+});
+
+test('in overdrive every hit burns a letter off the neighbours', () => {
+  const g = newGame();
+  const [a, b] = discharged(g);
+  type(g, 'c');
+  assert.equal(b.word, 'moa');
+  assert.equal(a.word, 'crypt', 'the target keeps its word');
+  type(g, 'ryp');
+  assert.equal(b.state, 'dying');
+  assert.equal(g.kills, 1);
+  type(g, 't');
+  assert.equal(g.kills, 2);
+});
+
+test('in overdrive a boss loses his words from both ends', () => {
+  const g = newGame();
+  g.startGame();
+  g.fightIdx = 3;
+  g.startBoss();
+  g.overdrive.charge = 1;
+  press(g, 'Enter');
+  const phrase = g.phrase, hp = g.bossHP;
+  let typed = 0;
+  while (g.bossHP === hp && typed < 100) { type(g, g.phrase[g.phraseProgress]); typed++; }
+  assert.equal(g.bossHP, hp - 1);
+  assert.ok(typed <= phrase.length / 2 + 2, `${typed} letters for ${phrase.length}`);
+});
+
 test('delayed kills do not leak into the next run', () => {
   const g = newGame();
   startPlaying(g);

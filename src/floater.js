@@ -175,6 +175,12 @@ export class Floater {
   }
 
   drawLabel(targeted) { this.wl.draw(this.progress, targeted); }
+  shorten(word) {
+    this.word = word;
+    this.wl.setWord(word);
+    this.baseLabelW = this.wl.baseW;
+    this.drawLabel(false);
+  }
   headWorldPos(out) { return this.body.getWorldPosition(out); }
   hit() { this.hitFlash = 1; }
   shed() { return null; }

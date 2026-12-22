@@ -175,6 +175,14 @@ export class Zombie {
     this.baseLabelW = this.wl.baseW;
   }
 
+  // the end of its word burnt off
+  shorten(word) {
+    this.word = word;
+    this.wl.setWord(word);
+    this.baseLabelW = this.wl.baseW;
+    this.drawLabel(!!this.targeted);
+  }
+
   geo(g) { this.geos.push(g); return g; }
   mat(m) { this.mats.push(m); return m; }
   get burnMats() { return this.mats.filter((m) => m.userData.dissolve); }
