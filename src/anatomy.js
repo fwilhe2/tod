@@ -12,9 +12,9 @@ export const BONES = [
     [`hip${i}`, 'body'], [`knee${i}`, `hip${i}`], [`foot${i}`, `knee${i}`],
   ]),
 ];
-const BONE_ID = Object.fromEntries(BONES.map(([name], i) => [name, i]));
+export const BONE_ID = Object.fromEntries(BONES.map(([name], i) => [name, i]));
 
-const ARM_OUT = 0.7;    // bind pose: arms away from the sides, legs apart (radians)
+export const ARM_OUT = 0.7;    // bind pose: arms away from the sides, legs apart (radians)
 const LEG_OUT = 0.08;
 export const JAW_OPEN = 0.32;
 
@@ -32,7 +32,7 @@ export const BUILDS = {
 };
 
 export const lerp = (a, b, t) => a + (b - a) * t;
-const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+export const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export function smooth(lo, hi, v) {
   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
@@ -270,7 +270,7 @@ function dropJaw([x, y, z]) {
 // ---------------------------------------------------------------------------
 // Skinning: a vertex follows the bones it is closest to.
 
-function boneCapsules(J) {
+export function boneCapsules(J) {
   const y = (v) => v + J.up;
   const caps = {
     body: [[0, y(0.94), 0], [0, y(1.03), 0], 0.12],
@@ -289,7 +289,7 @@ function boneCapsules(J) {
   return Object.entries(caps).map(([name, [a, b, r]]) => ({ id: BONE_ID[name], a, b, r }));
 }
 
-function nearestBones(caps, softness = 0.022) {
+export function nearestBones(caps, softness = 0.022) {
   return (p) => {
     const list = caps.map(({ id, a, b, r }) => {
       const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2];
@@ -305,7 +305,7 @@ function nearestBones(caps, softness = 0.022) {
 // ---------------------------------------------------------------------------
 
 // Collects sculpted pieces into one skinned geometry.
-class Skin {
+export class Skin {
   constructor(extra) {
     this.data = { position: [], normal: [], color: [], skinIndex: [], skinWeight: [] };
     for (const name of Object.keys(extra)) this.data[name] = [];
@@ -347,7 +347,7 @@ class Skin {
   }
 }
 
-const shade = (rgb, k) => [rgb[0] * k, rgb[1] * k, rgb[2] * k];
+export const shade = (rgb, k) => [rgb[0] * k, rgb[1] * k, rgb[2] * k];
 const tint = (a, b, t) => mix3(a, b, Math.min(1, Math.max(0, t)));
 const PALE = [1, 1, 1];
 const LIVID = [0.62, 0.5, 0.56];   // where the blood settled
@@ -361,9 +361,9 @@ export const FACES = [
   { nose: 0, hollow: 1, torn: 1 },
   { nose: 0.4, hollow: 0.8, torn: -1 },
 ];
-const headScale = (b) => b.head * 1.06; // a touch large: faces have to read in the dark
+export const headScale = (b) => b.head * 1.06; // a touch large: faces have to read in the dark
 
-const crease = (field, p, n, reach) => openness(field, ...p, ...n, reach) ** 1.4;
+export const crease = (field, p, n, reach) => openness(field, ...p, ...n, reach) ** 1.4;
 
 // skin colour of trunk and limbs: blood has sunk into the hands and shins
 function livor(J, p) {
@@ -437,16 +437,14 @@ export function buildBody(b, J, body) {
   return skin.geometry();
 }
 
-// one of the FACES on the neck of a body type
-export function buildHead(b, J, body, face) {
-  const skin = new Skin({ gore: 1 }), collar = collarOf(J);
+const melt = (a, c, k) => { const h = Math.max(k - Math.abs(a - c), 0) / k; return Math.min(a, c) - h * h * k * 0.25; };
+
+// one of the FACES on the neck of a body type, as a field
+export function headField(b, J, body, face) {
   const { skull, jaw, cheek } = sculptHead(face);
   const H = headScale(b);
   const [hx, hy, hz] = J.head;
-  const local = (x, y, z) => [(x - hx) / H, (y - hy) / H, (z - hz) / H];
-  const upper = (x, y, z) => skull.at(Math.abs(x), y, z), lower = (x, y, z) => jaw.at(Math.abs(x), y, z);
-  const melt = (a, c, k) => { const h = Math.max(k - Math.abs(a - c), 0) / k; return Math.min(a, c) - h * h * k * 0.25; };
-  const headField = (wx, wy, wz) => {
+  const at = (wx, wy, wz) => {
     const x = (wx - hx) / H, y = (wy - hy) / H, z = (wz - hz) / H, ax = Math.abs(x);
     let d = melt(skull.at(ax, y, z), jaw.at(ax, y, z), 0.01);
     if (d > -0.03 && !(face.torn && x * face.torn > 0)) d = melt(d, cheek.at(ax, y, z), 0.012);
@@ -458,11 +456,20 @@ export function buildHead(b, J, body, face) {
     }
     return y < 0.1 ? melt(d * H, body(wx, wy, wz), 0.02) : d * H;
   };
-  const headMesh = surface(headField, { min: [-0.105 * H, collar - 0.012, hz - 0.125 * H], max: [0.105 * H, hy + 0.215 * H, hz + 0.125 * H] }, 0.0082);
+  // how much closer a point is to the jaw than to the skull, in head units
+  const jawness = (x, y, z) => skull.at(Math.abs(x), y, z) - jaw.at(Math.abs(x), y, z);
+  return { at, jawness };
+}
+
+export function buildHead(b, J, { at: headAt, jawness }) {
+  const skin = new Skin({ gore: 1 }), collar = collarOf(J), H = headScale(b);
+  const [hx, hy, hz] = J.head;
+  const local = (x, y, z) => [(x - hx) / H, (y - hy) / H, (z - hz) / H];
+  const headMesh = surface(headAt, { min: [-0.105 * H, collar - 0.012, hz - 0.125 * H], max: [0.105 * H, hy + 0.215 * H, hz + 0.125 * H] }, 0.0082);
   skin.add(headMesh, {
     bones: (p) => {
       const q = local(...p);
-      const onJaw = smooth(-0.006, 0.01, upper(...q) - lower(...q)) * smooth(-0.095, -0.07, q[1]) * smooth(-0.012, 0.02, q[2]);
+      const onJaw = smooth(-0.006, 0.01, jawness(...q)) * smooth(-0.095, -0.07, q[1]) * smooth(-0.012, 0.02, q[2]);
       const top = smooth(-0.055, 0.02, q[1]), low = smooth(J.neck[1] + 0.06, J.neck[1], p[1]);
       return [[BONE_ID.jaw, onJaw], [BONE_ID.head, (1 - onJaw) * top], [BONE_ID.neck, (1 - onJaw) * (1 - top) * (1 - low)], [BONE_ID.chest, (1 - onJaw) * (1 - top) * low]];
     },
@@ -476,7 +483,7 @@ export function buildHead(b, J, body, face) {
       col = tint(col, BRUISE, socket * 1.1);
       col = tint(col, RAW, lips * 1.2);
       col = shade(col, 1 - inside * 0.93);
-      return { color: shade(col, lerp(0.3, 1, crease(headField, p, n, lerp(0.035, 0.12, onNeck)))), gore: 0.18 + lips * 0.9 + 0.5 * smooth(0.0, -0.05, y) * smooth(0.02, 0.07, z) };
+      return { color: shade(col, lerp(0.3, 1, crease(headAt, p, n, lerp(0.035, 0.12, onNeck)))), gore: 0.18 + lips * 0.8 + 0.3 * smooth(0.0, -0.05, y) * smooth(0.02, 0.07, z) };
     },
   });
   return skin.geometry();

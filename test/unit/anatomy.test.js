@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { BONES, BUILDS, FACES, jointsOf, createBones, sculptBody, buildBody, buildHead, buildHard, buildEyes } from '../../src/anatomy.js';
+import { BONES, BUILDS, FACES, jointsOf, createBones, sculptBody, headField, buildBody, buildHead, buildHard, buildEyes } from '../../src/anatomy.js';
 
 const names = BONES.map(([name]) => name);
 const made = Object.fromEntries(Object.entries(BUILDS).map(([name, b]) => {
   const J = jointsOf(b), clay = sculptBody(b, J);
-  return [name, { b, J, body: buildBody(b, J, clay), head: buildHead(b, J, clay, FACES[0]) }];
+  return [name, { b, J, body: buildBody(b, J, clay), head: buildHead(b, J, headField(b, J, clay, FACES[0])) }];
 }));
 
 function* vertices(g) {
