@@ -5,6 +5,7 @@ import { buildWorld } from './world.js';
 import { Game } from './game.js';
 import { Gun, makeGunEnv } from './gun.js';
 import { Zombie } from './zombie.js';
+import { chores } from './corpse.js';
 import { Sfx } from './audio.js';
 import { createPost } from './post.js';
 import { NO_REFLECT_LAYER } from './reflect.js';
@@ -76,6 +77,20 @@ function watchFrameRate(dt) {
   world.mirror.resize();
 }
 
+// Sculpt the horde while the machine pretends to boot, a piece at a time. The
+// last piece shows a ghoul to the renderer once, out of sight, so that its
+// shaders are ready when the first real one turns the corner.
+const pending = chores();
+let understudy = null;
+pending.push(() => {
+  understudy = new Zombie('', 0, -8, 0, { special: 'coffee' });
+  understudy.group.position.y = -60;
+  understudy.label.visible = false;
+  scene.add(understudy.group);
+});
+for (let i = 0; i < 3; i++) pending.push(() => {});
+pending.push(() => scene.remove(understudy.group)); // kept, and its shaders with it
+
 const timer = new THREE.Timer();
 let frames = 0;
 renderer.setAnimationLoop((time) => {
@@ -88,5 +103,6 @@ renderer.setAnimationLoop((time) => {
   // (skip the mirror until the shadow maps exist, or it samples empty ones)
   if (frames++ > 0) world.renderReflection(camera);
   post.render(rawDt, timer.getElapsed());
-  if (frames > 60 && !document.hidden) watchFrameRate(timer.getDelta());
+  if (pending.length) pending.shift()();
+  else if (frames > 60 && !document.hidden) watchFrameRate(timer.getDelta());
 });
