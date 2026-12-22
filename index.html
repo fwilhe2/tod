@@ -56,6 +56,11 @@
       animation: blink 1.1s steps(2) infinite; pointer-events: none;
     }
 
+    /* reduced effects: nothing blinks, slams or flashes */
+    body.calm *, body.calm *::before, body.calm *::after { animation: none !important; }
+    body.calm #logo.slam .l { opacity: 1; }
+    body.calm #redflash.on { opacity: 0.3; transition: opacity 0.2s; }
+
     /* ---------- HUD ---------- */
     #hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; display: none; text-shadow: 3px 3px 0 #000; }
     #p1 { position: absolute; top: 16px; left: 20px; }

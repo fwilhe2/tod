@@ -23,6 +23,9 @@ export const STRINGS = {
     setTheme: 'DICTIONARY',
     setUmlauts: 'UMLAUTS',
     setCrt: 'CRT FILTER',
+    setCalm: 'EFFECTS',
+    effectsFull: 'FULL',
+    effectsCalm: 'REDUCED',
     setVoice: 'ANNOUNCER',
     setVolume: 'VOLUME',
 
@@ -92,6 +95,9 @@ export const STRINGS = {
     setTheme: 'WÖRTERBUCH',
     setUmlauts: 'UMLAUTE',
     setCrt: 'CRT-FILTER',
+    setCalm: 'EFFEKTE',
+    effectsFull: 'VOLL',
+    effectsCalm: 'REDUZIERT',
     setVoice: 'ANSAGER',
     setVolume: 'LAUTSTÄRKE',
 

@@ -33,7 +33,9 @@ const BOOT_LINES = [
 ];
 
 export function loadSettings() {
-  const s = { speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, voice: true, volume: 1 };
+  // people who told their system to hold still get the calm version unasked
+  const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const s = { speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
   try { Object.assign(s, JSON.parse(localStorage.getItem('tod-settings') || '{}')); } catch { /* defaults */ }
   if (!LANGS[s.lang]) s.lang = 'en';
   if (!THEME_ORDER.includes(s.theme)) s.theme = 'horror';
@@ -75,6 +77,7 @@ export class Attract {
       { key: 'theme', label: 'setTheme', fmt: (v) => themeLabel(v, this.game.settings.lang), step: (v, d) => cycle(THEME_ORDER, v, d) },
       { key: 'umlauts', label: 'setUmlauts', fmt: (v) => (v ? 'ÄÖÜ' : 'AE OE UE'), step: (v) => !v, hide: () => this.game.settings.lang !== 'de' },
       { key: 'crt', label: 'setCrt', fmt: onOff, step: (v) => !v },
+      { key: 'calm', label: 'setCalm', fmt: (v) => (v ? this.tr('effectsCalm') : this.tr('effectsFull')), step: (v) => !v },
       { key: 'volume', label: 'setVolume', fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(1, Math.max(0, Math.round(v * 10 + d) / 10)) },
       { key: 'voice', label: 'setVoice', fmt: onOff, step: (v) => !v },
@@ -92,8 +95,7 @@ export class Attract {
   applySettings() {
     const s = this.game.settings;
     configureWords({ lang: s.lang, theme: s.theme, umlauts: s.umlauts });
-    document.body.classList.toggle('crt', !!s.crt);
-    this.game.post && (this.game.post.crt = s.crt ? 1 : 0);
+    this.game.applyEffects();
     this.game.sfx.setVolume(s.volume);
     this.game.announcer.volume = s.volume;
     this.game.announcer.voiceOn = s.voice;

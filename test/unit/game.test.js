@@ -211,3 +211,23 @@ test('the volume setting stays between silent and full', () => {
   assert.equal(g.announcer.volume, 1);
   assert.equal(newGame({ settings: { volume: 'loud' } }).settings.volume, 1);
 });
+
+test('reduced effects hold the camera still and reach every flashing part', () => {
+  const camera = (calm) => {
+    const g = newGame({ settings: { calm } });
+    g.post = { splat() {} };
+    g.world = { setMood() {} };
+    g.applyEffects();
+    startPlaying(g);
+    for (const part of [g.post, g.world, g.gun, g.fx]) assert.equal(part.calm, calm);
+    g.shakeT = 1;
+    g.fovKick = 8;
+    const y = [];
+    for (let i = 0; i < 10; i++) { step(g, 1 / 30); y.push(g.camera.position.y); }
+    return { fov: g.camera.fov, jump: Math.max(...y.slice(1).map((v, i) => Math.abs(v - y[i]))) };
+  };
+  const full = camera(false), calm = camera(true);
+  assert.ok(full.fov > 60 && full.jump > 0.01);
+  assert.equal(calm.fov, 60);
+  assert.ok(calm.jump < 0.01, `camera still jumps by ${calm.jump}`);
+});

@@ -154,6 +154,7 @@ export class Fx {
     this.flash = new THREE.PointLight(0xffb070, 0, 7, 2);
     scene.add(this.flash);
     this.flashT = 0;
+    this.calm = false; // dim the impact light
   }
 
   // a burst of blood droplets, biased along `dir`
@@ -329,6 +330,6 @@ export class Fx {
     }
 
     this.flashT = Math.max(0, this.flashT - dt);
-    this.flash.intensity = this.flashT > 0 ? 60 * this.flashK * (this.flashT / 0.07) : 0;
+    this.flash.intensity = this.flashT > 0 ? (this.calm ? 12 : 60) * this.flashK * (this.flashT / 0.07) : 0;
   }
 }

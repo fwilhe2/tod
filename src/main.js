@@ -50,7 +50,7 @@ if (new URLSearchParams(location.search).has('debug')) window.game = game;
 // then a film-stock grade pass on top
 const post = createPost(renderer, scene, camera);
 game.post = post;
-post.crt = game.settings.crt ? 1 : 0;
+game.applyEffects();
 if (window.game) Object.assign(window, { renderer, world, post, scene, gun, __mods: { Zombie, FIGHTS } });
 
 window.addEventListener('resize', () => {

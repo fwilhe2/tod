@@ -242,6 +242,7 @@ export class Gun {
 
     this.recoil = 0;
     this.flashLife = 0;
+    this.calm = false; // dim the muzzle flash, it strobes at typing speed
     // aim swing toward whatever we're currently shooting at (camera-space)
     this.baseYaw = -0.07;
     this.aimYaw = 0;
@@ -280,6 +281,7 @@ export class Gun {
   ejectWorldPos(out) { return this.eject.getWorldPosition(out); }
 
   setFlash(k) {
+    if (this.calm) k *= 0.25;
     for (const p of this.flashPlanes) {
       p.visible = k > 0;
       p.material.opacity = k;

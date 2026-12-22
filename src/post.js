@@ -197,6 +197,7 @@ export function createPost(renderer, scene, camera) {
     punch: 0,
     lowHP: 0,
     crt: 0,
+    calm: false, // no lens punch, softer damage flash
     splatK: 0,
     splat(kind = 'hurt') {
       paintSplat(splatCtx, 512, kind);
@@ -216,8 +217,8 @@ export function createPost(renderer, scene, camera) {
       u.splat.value = Math.min(1, this.splatK * 1.5);
       u.time.value = time;
       u.crt.value = this.crt;
-      u.hurt.value = this.hurt;
-      u.punch.value = this.punch;
+      u.hurt.value = this.hurt * (this.calm ? 0.35 : 1);
+      u.punch.value = this.calm ? 0 : this.punch;
       u.lowHP.value += (this.lowHP - u.lowHP.value) * Math.min(1, dt * 3);
       composer.render(dt);
     },

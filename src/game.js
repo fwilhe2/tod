@@ -169,6 +169,16 @@ export class Game {
   get fight() { return FIGHTS[this.fightIdx]; }
   get lang() { return this.settings.lang; }
   tr(key, ...args) { return tr(this.lang, key, ...args); }
+  // Hand the visual settings to everything that flashes or shakes. main.js
+  // calls this again once the world and the post chain exist.
+  applyEffects() {
+    const { crt, calm } = this.settings;
+    document.body.classList.toggle('crt', !!crt);
+    document.body.classList.toggle('calm', !!calm);
+    if (this.post) this.post.crt = crt ? 1 : 0;
+    for (const part of [this.post, this.world, this.gun, this.fx]) if (part) part.calm = !!calm;
+  }
+
   waveCount() { return Math.max(3, Math.round(this.fight.count * this.settings.horde)); }
   waveSimult() { return Math.max(1, Math.round(this.fight.simult * this.settings.horde)); }
   ghouls() { return this.zombies.filter((z) => !z.isFloater); }
@@ -1413,12 +1423,12 @@ export class Game {
     cam.position.x = Math.sin(this.time * 0.5) * 0.15;
     cam.position.y = 1.6 + Math.sin(this.time * 1.1) * 0.04;
     // walking bob while the rail advances
-    if (this.state === 'advance' || this.state === 'bossintro') {
+    if (!this.settings.calm && (this.state === 'advance' || this.state === 'bossintro')) {
       const walk = this.stateT < 3.2 ? 1 : 0;
       cam.position.y += Math.abs(Math.sin(this.stateT * 7)) * 0.06 * walk;
       cam.position.x += Math.sin(this.stateT * 3.5) * 0.05 * walk;
     }
-    if (this.shakeT > 0) {
+    if (this.shakeT > 0 && !this.settings.calm) {
       const s = this.shakeT * 0.35;
       cam.position.x += rand(-s, s);
       cam.position.y += rand(-s, s);
@@ -1432,12 +1442,12 @@ export class Game {
       const t = this.time;
       const z = -10 - ((t * 1.6) % 300);
       cam.position.set(2.5 + Math.sin(t * 0.09) * 3.5, 2.6 + Math.sin(t * 0.13) * 0.8, z);
-      if (this.shakeT > 0) cam.position.y += rand(-1, 1) * this.shakeT * 0.3;
+      if (this.shakeT > 0 && !this.settings.calm) cam.position.y += rand(-1, 1) * this.shakeT * 0.3;
       cam.lookAt(6 + Math.sin(t * 0.07) * 6, 1.6, z - 20);
     }
     this.gun.group.visible = !['title', 'results', 'initials'].includes(this.state);
     this.fovKick *= Math.exp(-dt * 7);
-    cam.fov = 60 + this.fovKick;
+    cam.fov = 60 + (this.settings.calm ? 0 : this.fovKick);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
     this.gun.aimAt(this.aimLocal(cam));

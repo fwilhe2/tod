@@ -76,7 +76,10 @@ announcer calls out stages, combos and power-ups (switchable), and the
 
 ### Comfort
 
-**VOLUME** covers music, effects and the announcer alike.
+**VOLUME** covers music, effects and the announcer alike. **EFFECTS: REDUCED**
+turns off screen shake, camera kicks, white flashes and blinking text, and tames
+the lightning, lamps and muzzle flash. It is the default if your system asks for
+reduced motion.
 
 ## Run it
 

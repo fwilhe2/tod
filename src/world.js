@@ -451,6 +451,7 @@ export function buildWorld(scene, sfx, renderer) {
   let t = 0;
   return {
     mirror,
+    calm: false, // steady lamps, and lightning that glows instead of strobing
     strike() { nextStrike = 0; },
     renderReflection(camera) {
       mirror.render(scene, camera, [street, water]);
@@ -552,7 +553,7 @@ export function buildWorld(scene, sfx, renderer) {
 
       // lamp flicker — in the blackout district, every lamp is dying
       lampGlows.forEach((lg, i) => {
-        const n = Math.sin(t * 9 + lg.phase) * Math.sin(t * 23 + lg.phase * 2);
+        const n = this.calm ? 0 : Math.sin(t * 9 + lg.phase) * Math.sin(t * 23 + lg.phase * 2);
         const op = (lg.rnd < Math.max(0.25, cur.flickerAll))
           ? Math.max(0.05, 0.4 + n * 0.42)
           : 0.5 + n * 0.06;
@@ -586,7 +587,7 @@ export function buildWorld(scene, sfx, renderer) {
       if (strike > 0) {
         strike = Math.max(0, strike - dt * 2.1);
         // double-pulse flicker
-        const k = strike * (0.55 + 0.45 * Math.sin(strike * 34));
+        const k = this.calm ? 0.25 * Math.sin(strike * Math.PI) : strike * (0.55 + 0.45 * Math.sin(strike * 34));
         bolt.intensity = k * 4.5;
         bolt.shadow.needsUpdate = true;
         boltMat.opacity = Math.min(1, k * 1.6);
