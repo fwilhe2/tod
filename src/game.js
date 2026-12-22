@@ -113,10 +113,10 @@ export class Game {
     this.hits = 0;
     this.misses = 0;
     this.kills = 0;
-    this.typeTime = 0;   // active combat seconds, for WPM
+    this.typeTime = 0;   // real seconds with something to type, for WPM
     this.coffees = 0;    // continues used
     this.nextLife = EXTRA_LIFE_EVERY;
-    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0, time: 0 };
+    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0 };
 
     this.boss = null;
     this.bossKind = null;
@@ -238,7 +238,7 @@ export class Game {
   }
 
   resetStageStats() {
-    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0, time: 0 };
+    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0 };
   }
 
   startWave() {
@@ -656,6 +656,19 @@ export class Game {
     this.drawInitials();
   }
 
+  // can it be locked on to yet?
+  targetable(z) {
+    return z.state !== 'dying' && !(z.state === 'rise' && z.stateT < 0.6) && z.group.visible !== false;
+  }
+
+  // Is the player on the clock? Waiting for the next ghoul doesn't count
+  // against their typing speed, and neither does ignoring a power-up.
+  mustType() {
+    if (this.state === 'boss') return true;
+    if (!['playing', 'intro', 'volley'].includes(this.state)) return false;
+    return !!this.target || this.zombies.some((z) => !z.isPickup && this.targetable(z));
+  }
+
   typeCombat(ch) {
     let z = this.target;
     if (z && (z.state === 'dying' || z.dead)) { z = null; this.target = null; }
@@ -663,7 +676,7 @@ export class Game {
       // lock nearest target whose word starts with the typed letter
       let best = null, bestD = Infinity;
       for (const c of this.zombies) {
-        if (c.state === 'dying' || (c.state === 'rise' && c.stateT < 0.6) || c.group.visible === false) continue;
+        if (!this.targetable(c)) continue;
         if (c.word[0] !== ch) continue;
         const d = c.group.position.distanceTo(this.camera.position);
         if (d < bestD) { bestD = d; best = c; }
@@ -1203,6 +1216,8 @@ export class Game {
       this.sfx.setIntensity(danger);
     }
 
+    if (this.mustType()) this.typeTime += rawDt;
+
     // power-up timers run in combat only
     if (['playing', 'intro', 'boss', 'volley'].includes(this.state)) {
       if (this.freezeT > 0) this.freezeT = Math.max(0, this.freezeT - rawDt);
@@ -1276,8 +1291,6 @@ export class Game {
         this.updateZombies(dt);
         break;
       case 'playing': {
-        this.typeTime += dt;
-        this.stage.time += dt;
         const alive = this.zombies.filter((z) => z.state !== 'dying' && !z.isFloater).length;
         this.spawnTimer -= dt;
         if (this.spawned < this.waveCount() && alive < this.waveSimult() && this.spawnTimer <= 0) {
@@ -1313,8 +1326,6 @@ export class Game {
         break;
       }
       case 'boss': {
-        this.typeTime += dt;
-        this.stage.time += dt;
         this.phraseTimer -= dt * (this.freezeT > 0 ? 0.5 : 1);
         this.hud.bosstimer.style.width = `${Math.max(0, (100 * this.phraseTimer) / this.phraseTimeMax)}%`;
         this.updateBoss(dt);
@@ -1332,8 +1343,6 @@ export class Game {
         break;
       }
       case 'volley': {
-        this.typeTime += dt;
-        this.stage.time += dt;
         this.updateBoss(dt);
         this.updateZombies(dt);
         // safety net: if the throw event got skipped, throw anyway

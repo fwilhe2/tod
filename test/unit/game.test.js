@@ -155,3 +155,18 @@ test('Backspace without a target changes nothing', () => {
   press(g, 'Backspace');
   assert.equal(g.combo, 4);
 });
+
+test('the WPM clock only runs while there is something to type', () => {
+  const g = newGame();
+  startPlaying(g);
+  onlyGhoul(g, 'crypt');
+  g.spawnTimer = 100;
+  const t0 = g.typeTime;
+  step(g, 1);
+  assert.ok(Math.abs(g.typeTime - t0 - 1) < 0.05, 'runs with a ghoul on the street');
+  type(g, 'crypt');
+  const t1 = g.typeTime;
+  g.spawnTimer = 100;
+  step(g, 1);
+  assert.equal(g.typeTime, t1, 'stands still on an empty street');
+});
