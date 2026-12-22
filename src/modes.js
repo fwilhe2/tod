@@ -54,10 +54,42 @@ function turnings(fight, isJunction) {
   };
 }
 
+// What the machine plays while nobody does: a programme without an end, to be
+// watched. A street, somewhere indoors, another street, a boss, and so on;
+// nothing comes back before all of its kind have had their turn. Every fight
+// lasts for `scene` seconds, however many ghouls that takes (see show.js).
+const PROGRAMME = ['street', 'place', 'street', 'boss'];
+
+export function demoFights(rng = Math.random) {
+  const bag = (list) => {
+    let left = [];
+    return (unlike = () => false) => {
+      if (!left.length) left = [...list];
+      const fresh = left.filter((x) => !unlike(x)), from = fresh.length ? fresh : left;
+      const x = from[Math.floor(rng() * from.length)];
+      left.splice(left.indexOf(x), 1);
+      return x;
+    };
+  };
+  const areas = bag(AREAS), places = bag(Object.keys(PLACES)), bosses = bag(FIGHTS.filter((f) => f.type === 'boss'));
+  const fights = [];
+  return (i) => {
+    while (fights.length <= i) {
+      const what = PROGRAMME[fights.length % PROGRAMME.length], before = fights.at(-1);
+      if (what === 'boss') { fights.push(bosses()); continue; }
+      const area = areas((a) => a.stage === before?.stage);
+      const fight = { ...area, scene: 80, count: 999, pickups: 4 };
+      fights.push(what === 'place' ? detour(fight, places()) : { ...fight, storm: rng() < 0.35 });
+    }
+    return fights[i];
+  };
+}
+
 // fight(i) is the i-th fight on the rail, undefined past the end; turnings(i)
 // are the places you can have it in instead, null where there is no choice
 export function createRoute(mode, { startStage = 0, day } = {}) {
   if (mode === 'endless') return { start: 0, continues: false, ...turnings(endlessFight, (i) => i % 3 === 1) };
+  if (mode === 'demo') return { start: 0, continues: false, fight: demoFights(), turnings: () => null };
   if (mode === 'daily') {
     const fights = dailyFights(day);
     return { start: 0, continues: false, fight: (i) => fights[i], turnings: () => null };

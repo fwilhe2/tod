@@ -5,6 +5,7 @@ import { Fx } from './fx.js';
 import { Effects } from './effects.js';
 import { Reticle } from './reticle.js';
 import { placeLabels } from './label.js';
+import { Show } from './show.js';
 import { pickWord, jumble, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
@@ -65,7 +66,7 @@ export class Game {
     this.slowmo = 0;     // real seconds of bullet-time remaining
     this.dangerAcc = 0;  // music-intensity poll timer
     this.demo = false;   // attract mode: the game plays itself
-    this.autoT = 0;
+    this.show = new Show(this); // the demo
 
     // title|intro|playing|junction|advance|bossintro|boss|volley|transform|question|ending|
     // gameover|tally|results|initials|pause
@@ -177,8 +178,8 @@ export class Game {
 
   // the daily run is the same for everyone, whatever their settings
   get dial() { return dialAt(this.mode === 'daily' || this.demo ? NORMAL : this.settings.dial); }
-  get speed() { return this.mode === 'daily' ? 1 : this.settings.speed * this.dial.pace; }
-  get horde() { return this.mode === 'daily' ? 1 : this.settings.horde; }
+  get speed() { return this.mode === 'daily' ? 1 : this.demo ? 1.45 : this.settings.speed * this.dial.pace; }
+  get horde() { return this.mode === 'daily' || this.demo ? 1 : this.settings.horde; }
   // Dice for one decision. In the daily run they are loaded: the n-th ghoul of
   // a district rolls the same however fast the ones before it went down.
   dice(what, n) {
@@ -186,7 +187,10 @@ export class Game {
   }
 
   waveCount() { return Math.max(3, Math.round(this.fight.count * this.horde * this.dial.count)) + this.turned; }
-  waveSimult() { return Math.max(1, Math.min(MOST_AT_ONCE, Math.round(this.fight.simult * this.horde * this.dial.crowd))); }
+  waveSimult() {
+    if (this.demo) return this.show.room ? MOST_AT_ONCE : 0;
+    return Math.max(1, Math.min(MOST_AT_ONCE, Math.round(this.fight.simult * this.horde * this.dial.crowd)));
+  }
   ghouls() { return this.zombies.filter((z) => !z.isFloater && !z.isSurvivor); }
   wordsInUse() { return this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word); }
 
@@ -255,12 +259,11 @@ export class Game {
 
   startGame() {
     this.clearField();
-    this.baseZ = 0;
+    this.baseZ = this.demo ? -ADVANCE_DIST * Math.floor(Math.random() * 4) : 0; // not the same houses every time
     this.mode = this.demo ? 'campaign' : this.settings.mode;
     this.day = today();
-    this.route = createRoute(this.mode, { startStage: this.demo ? 0 : this.settings.startStage, day: this.day });
+    this.route = createRoute(this.demo ? 'demo' : this.mode, { startStage: this.settings.startStage, day: this.day });
     if (this.dial.merciless) this.route.continues = false;
-    if (this.world) this.world.storm = !!this.dial.merciless;
     configureWords({ theme: this.mode === 'daily' ? 'mixed' : this.settings.theme });
     this.fightIdx = this.route.start;
     $('blackout').classList.remove('on');
@@ -305,8 +308,10 @@ export class Game {
     this.turned = 0;
     const n = f.survivors ?? 0;
     this.survivorsAt = Array.from({ length: n }, (_, k) => Math.round(((k + 1) * this.waveCount()) / (n + 1)));
+    if (this.world) this.world.storm = !!(this.dial.merciless || f.storm);
     this.world?.setMood(f.mood);
     this.world?.enter(f.place ?? null, this.baseZ);
+    if (this.demo) this.show.scene();
     const st = STAGES[f.stage];
     this.hud.wavelabel.textContent = this.fightLabel();
     if (this.mode === 'endless') {
@@ -398,6 +403,7 @@ export class Game {
     this.boss.label.visible = false;
     this.scene.add(this.boss.group);
     this.act ??= createAct(f.boss, this, this.baseZ);
+    if (this.demo) this.show.scene();
     this.bossMaxHP = f.hp;
     this.bossHP = f.hp;
     this.phrasesDone = 0;
@@ -670,47 +676,15 @@ export class Game {
   // ---------------- attract mode ----------------
   startDemo() {
     this.demo = true;
-    this.demoStart = this.time;
-    this.autoT = 1;
-    $('demobadge').style.display = 'block';
+    this.show.start();
+    document.body.classList.add('demo');
     this.startGame();
   }
 
   exitDemo() {
     this.demo = false;
-    $('demobadge').style.display = 'none';
+    document.body.classList.remove('demo');
     this.backToTitle('menu');
-  }
-
-  // the ghost of Agent Verdana types on: mostly accurate, occasionally sloppy
-  autoType() {
-    if (['playing', 'intro', 'volley', 'junction'].includes(this.state)) {
-      let z = this.target;
-      if (z && (z.state === 'dying' || z.dead)) z = null;
-      if (!z) {
-        let bd = Infinity;
-        for (const c of this.zombies) {
-          if (!this.targetable(c)) continue;
-          const d = c.group.position.distanceTo(this.camera.position) * (c.isSurvivor ? 0.4 : c.isSign ? Math.random() : 1);
-          if (d < bd) { bd = d; z = c; }
-        }
-      }
-      if (!z) return;
-      const correct = z.word[this.target === z ? z.progress : 0];
-      const ch = Math.random() < 0.04 ? 'qxjz'[Math.floor(Math.random() * 4)] : correct;
-      this.typeCombat(ch);
-    } else if (this.state === 'boss') {
-      const ch = this.phrase[this.phraseProgress];
-      if (ch) this.typeBoss(Math.random() < 0.02 ? 'q' : ch);
-    } else if (this.state === 'question') {
-      if (this.answerLock === -1) {
-        const i = Math.floor(Math.random() * this.question.answers.length);
-        this.typeAnswer(this.question.answers[i].text[0]);
-      } else {
-        const a = this.question.answers[this.answerLock];
-        this.typeAnswer(a.text[this.answerProgress]);
-      }
-    }
   }
 
   continueGame() {
@@ -1340,11 +1314,10 @@ export class Game {
     this.shout(this.tr('survivor'), 'good', this.tr('survivorSub'));
   }
 
-  spawnPickup() {
+  spawnPickup(type = null) {
     const dice = this.dice('pickup', this.pickupsLeft);
     const types = Object.keys(PICKUPS);
-    let type;
-    do type = types[Math.floor(dice() * types.length)]; while (type === 'medkit' && (this.hp >= MAX_HP || this.dial.merciless));
+    while (!type || (type === 'medkit' && (this.hp >= MAX_HP || this.dial.merciless))) type = types[Math.floor(dice() * types.length)];
     const inUse = this.wordsInUse();
     const word = pickWord(Math.min(1, this.fight.tier), inUse, dice);
     const p = new Floater(word, 'pickup', { type, z: this.baseZ - rand(13, 19) }, Zombie.env);
@@ -1378,7 +1351,7 @@ export class Game {
   // Some districts lose power for the middle part of the wave. Then there are
   // muzzle flashes, lightning, and eyes.
   updatePower(dt) {
-    const done = this.killed / this.waveCount();
+    const done = this.demo ? this.show.t / (this.fight?.scene ?? 1) : this.killed / this.waveCount();
     const dark = this.state === 'playing' && !!this.fight?.blackout && done >= 0.3 && done < 0.75;
     if (dark !== this.dark) {
       this.dark = dark;
@@ -1408,17 +1381,7 @@ export class Game {
     this.updatePending(rawDt);
 
     if (this.state === 'title') this.attract.update(rawDt);
-    if (this.demo) {
-      this.autoT -= dt;
-      if (this.autoT <= 0) {
-        this.autoT = rand(0.1, 0.22);
-        this.autoType();
-      }
-      // the demo only shows the opening districts, then hands back to the title
-      if ((this.fightIdx >= 2 && this.state === 'advance')
-        || (this.state === 'gameover' && this.stateT > 3)
-        || this.time - this.demoStart > 75) this.exitDemo();
-    }
+    if (this.demo) this.show.update(dt);
 
     // adaptive score: intensity follows how close the horde is
     this.dangerAcc -= dt;
@@ -1612,7 +1575,10 @@ export class Game {
       lift = Math.min(2.8, Math.max(1.6, 12 * Math.tan(angle)));
     }
     this.lookLift = (this.lookLift ?? 0) + (lift - (this.lookLift ?? 0)) * (1 - Math.exp(-dt * 2));
-    cam.lookAt(0, 1.7 + this.lookLift, this.baseZ - 12);
+    // in the demo, the camera has eyes for what is being shot at
+    const eye = this.demo && this.target && !this.grapple ? Math.max(-1.6, Math.min(1.6, this.target.group.position.x * 0.3)) : 0;
+    this.glance = (this.glance ?? 0) + (eye - (this.glance ?? 0)) * (1 - Math.exp(-dt * 1.1));
+    cam.lookAt(this.glance, 1.7 + this.lookLift, this.baseZ - 12);
     if (this.state === 'title') {
       // attract-screen flythrough: drift up the street, drifting toward the canal
       const t = this.time;

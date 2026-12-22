@@ -106,7 +106,9 @@ set **UMLAUTS** to `AE OE UE` and every ä/ö/ü/ß becomes ae/oe/ue/ss.
 Like a real 90s machine, the game boots with a ROM check, shows the publisher
 card, slams the chrome logo in, then cycles through the story, the enemy
 roster, the high-score table and a how-to page before it plays a **demo** by
-itself. Any key takes the controls back; `Enter` inserts a coin. A synthesized
+itself. Leave it on as a screensaver: long scenes from all over the game in a
+different order every time, and an agent who types about as well as you do. Any
+key takes the controls back; `Enter` inserts a coin. A synthesized
 announcer calls out stages, combos and power-ups (switchable), and the
 **CRT filter** adds scanlines, a shadow mask and a curved tube.
 

@@ -743,13 +743,11 @@ test('weak keys are remembered for the next run, but not from the demo', () => {
   assert.deepEqual(JSON.parse(localStorage.getItem('tod-keys')), { q: [1, 1] });
 });
 
-test('a run can start at a later stage; the demo always starts at the first', () => {
+test('a run can start at a later stage', () => {
   const g = newGame({ settings: { startStage: 2 } });
   g.startGame();
   assert.equal(g.fight.stage, 2);
   assert.equal(g.fight.area, 0);
-  g.startDemo();
-  assert.equal(g.fightIdx, 0);
   assert.equal(newGame({ settings: { startStage: 7 } }).settings.startStage, 0);
 });
 
