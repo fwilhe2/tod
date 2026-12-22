@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { FIGHTS } from '../../src/levels.js';
 import { loadScores } from '../../src/attract.js';
 import { createRoute } from '../../src/modes.js';
-import { endings } from '../../src/words.js';
+import { bossText, endings } from '../../src/words.js';
 const { Zombie } = await import('../../src/zombie.js');
 const { Ways } = await import('../../src/ways.js');
 import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
@@ -463,6 +463,12 @@ test('a stage boss pays a bounty and the stage tally', () => {
 test('the Chancellor pays the same bounty and tally, then the ending rolls', () => {
   const g = newGame();
   lastPhrase(g, 'chancellor');
+  assert.equal(g.state, 'transform', 'there is more in him');
+  stepUntil(g, 'boss');
+  assert.equal(g.boss.boss, 'horror');
+  assert.ok(bossText('chancellor').second.phrases.includes(g.phrase));
+  g.bossHP = 1;
+  type(g, g.phrase);
   assert.equal(g.state, 'question');
   const asked = g.score;
   const { text, ending } = g.question.answers[0];
@@ -475,6 +481,81 @@ test('the Chancellor pays the same bounty and tally, then the ending rolls', () 
   assert.equal($('endingtitle').textContent, endings()[ending].title);
   press(g, 'Enter');
   assert.equal(g.state, 'results');
+});
+
+// finish one phrase and see what the boss does about it
+function trick(kind) {
+  const g = newGame();
+  g.startGame();
+  g.fightIdx = FIGHTS.findIndex((f) => f.boss === kind);
+  g.startBoss();
+  step(g, 6);
+  if (kind === 'chancellor') { g.bossHP = 1; type(g, g.phrase); stepUntil(g, 'boss'); g.phrasesDone = 0; }
+  type(g, g.phrase);
+  assert.equal(g.state, 'volley');
+  g.hp = 5;
+  return g;
+}
+
+test('the Gondolier rams you, unless the bow breaks first', () => {
+  const g = trick('gondolier'), [ram] = g.zombies, first = ram.word;
+  const bow = () => g.act.bow(g.camera.position.clone()).z;
+  const start = bow();
+  step(g, 2.5);
+  assert.ok(bow() > start + 1, 'he is coming');
+  assert.ok(Math.abs(g.boss.group.position.z - g.act.at.z) < 0.6, 'and stands on his boat');
+  type(g, first);
+  assert.ok(ram.word !== first && ram.state !== 'dying', 'there is a second word');
+  type(g, ram.word);
+  assert.equal(stepUntil(g, 'boss'), 'boss');
+  assert.equal(g.hp, 5);
+  const h = trick('gondolier');
+  assert.equal(stepUntil(h, 'boss'), 'boss');
+  assert.equal(h.hp, 3, 'a boat hurts more than a fish');
+});
+
+test('the Chef sends fire along the ground, to be typed out', () => {
+  const g = trick('chef');
+  assert.equal(g.zombies.length, 3);
+  step(g, 2);
+  assert.ok(g.zombies.every((z) => g.targetable(z) && z.group.position.y < 0.5));
+  const words = g.zombies.map((z) => z.word);
+  type(g, words[0]);
+  type(g, words[1]);
+  step(g, 1);
+  assert.equal(stepUntil(g, 'boss'), 'boss');
+  assert.equal(g.hp, 4, 'one got through');
+  assert.ok(g.act.heat > 0.2);
+});
+
+test('what is left of the Chancellor comes closer with every second, and has help', () => {
+  const g = trick('chancellor');
+  assert.ok(g.zombies.length >= 2 && g.zombies.every((z) => z.crawl));
+  for (const z of [...g.zombies]) type(g, z.word);
+  assert.equal(stepUntil(g, 'boss'), 'boss');
+  step(g, 1);
+  const far = -g.boss.group.position.z;
+  for (let i = 0; i < 10; i++) { g.phraseTimer = 1; step(g, 0.4); }
+  assert.ok(-g.boss.group.position.z < far - 2, 'closer');
+  g.phraseTimer = 0.01;
+  step(g, 0.8);
+  assert.equal(g.hp, 4);
+  step(g, 3);
+  assert.ok(-g.boss.group.position.z > far - 2, 'and back again');
+});
+
+test('nothing of a boss stays behind', () => {
+  const g = newGame(), before = g.scene.children.length;
+  for (const kind of ['gondolier', 'chef', 'chancellor']) {
+    g.startGame();
+    g.fightIdx = FIGHTS.findIndex((f) => f.boss === kind) - 1;
+    g.waveCleared();
+    stepUntil(g, 'boss');
+    assert.ok(g.act);
+    g.backToTitle();
+    assert.equal(g.act, null);
+    assert.equal(g.scene.children.length, before, kind);
+  }
 });
 
 test('Backspace lets go of a target at the price of the combo', () => {

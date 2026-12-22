@@ -58,7 +58,7 @@ export function typed(s) { return cfg.lang === 'de' && !cfg.umlauts ? toAscii(s)
 
 export function bossText(kind) {
   const b = LANGS[cfg.lang].bosses[kind];
-  return { ...b, phrases: b.phrases.map(typed) };
+  return { ...b, phrases: b.phrases.map(typed), second: b.second && { ...b.second, phrases: b.second.phrases.map(typed) } };
 }
 
 export function question() {

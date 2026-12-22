@@ -87,7 +87,7 @@ export class Zombie {
   // tough: its word only costs it a leg, and then it needs another one
   constructor(word, x, z, speed, opts = {}) {
     this.word = word;
-    this.boss = opts.boss ?? null;   // 'gondolier' | 'chef' | 'chancellor'
+    this.boss = opts.boss ?? null;   // 'gondolier' | 'chef' | 'chancellor' | 'horror', what is inside him
     this.isBoss = !!this.boss;
     this.kind = this.isBoss ? 'boss' : opts.kind ?? 'walker';
     this.special = opts.special ?? null; // 'coffee': amber-eyed barista ghoul, heals on kill
@@ -100,6 +100,7 @@ export class Zombie {
     this.dead = false;   // fully finished, safe to remove
     this.t = rand(0, 10);
     this.turn = 0;       // how far it looks away from the player
+    this.floor = 0;      // what it stands on, if not the street
     const baseScale = this.isBoss ? 3.0 : this.kind === 'brute' ? 1.42 : 1;
     this.scale = baseScale * (this.isBoss ? 1 : rand(0.92, 1.1));
     this.seed = rand(0, 100);
@@ -111,7 +112,7 @@ export class Zombie {
     this.tough = !!opts.tough;
 
     // every corpse reanimated a little differently
-    this.hunch = this.kind === 'runner' ? rand(0.7, 0.9)
+    this.hunch = this.boss === 'horror' ? 0.85 : this.kind === 'runner' ? rand(0.7, 0.9)
       : this.kind === 'brute' || this.kind === 'riot' ? rand(0.35, 0.5)
       : rand(0.4, 0.75);
     this.pose = {
@@ -126,7 +127,7 @@ export class Zombie {
     this.mats = [];
 
     // body type: most are ordinary corpses, some bloated, some starved
-    this.build = this.boss === 'chef' ? 'bloated' : this.isBoss ? 'normal'
+    this.build = this.boss === 'chef' ? 'bloated' : this.boss === 'horror' ? 'horror' : this.isBoss ? 'normal'
       : this.kind === 'runner' ? 'gaunt'
       : this.kind === 'bloater' ? 'bloater'
       : this.kind === 'brute' ? 'brute'
@@ -136,12 +137,12 @@ export class Zombie {
       : pick(['normal', 'normal', 'bloated', 'gaunt']);
 
     const style = KIND_STYLE[this.kind] ?? KIND_STYLE.walker;
-    const bossRim = { gondolier: 0x4a90ff, chef: 0xff7020, chancellor: 0xc01818 }[this.boss];
+    const bossRim = { gondolier: 0x4a90ff, chef: 0xff7020, chancellor: 0xc01818, horror: 0xff2a10 }[this.boss];
     const skinColor = opts.tint ?? ({ bloater: 0x8a9a5a, screamer: 0xa8a4a8, ghost: 0x9ab8c8, survivor: pick(LIVING) }[this.kind] ?? pick(SKIN));
     const rimC = bossRim ?? (this.special === 'coffee' ? 0xffb040 : style.rim);
-    const rimK = this.isBoss ? 0.32 : { bloater: 0.3, ghost: 1.6 }[this.kind] ?? 0.22;
+    const rimK = this.boss === 'horror' ? 0.7 : this.isBoss ? 0.32 : { bloater: 0.3, ghost: 1.6, survivor: 0.8 }[this.kind] ?? 0.22;
     this.rimC = rimC;
-    const eyeColor = this.boss === 'chancellor' ? 0xff4030 : this.boss === 'gondolier' ? 0x60b0ff
+    const eyeColor = this.boss === 'chancellor' || this.boss === 'horror' ? 0xff4030 : this.boss === 'gondolier' ? 0x60b0ff
       : this.boss === 'chef' ? 0xff8020 : this.special === 'coffee' ? 0xffc040 : style.eye;
     this.eyeBase = new THREE.Color(eyeColor).multiplyScalar(this.isBoss ? 2 : 2.8);
     this.eyeMat = this.mat(new THREE.MeshBasicMaterial({ color: this.eyeBase.clone() }));
@@ -176,6 +177,7 @@ export class Zombie {
       this.head.add(glow);
     }
     if (this.boss === 'chancellor') this.buildChancellor();
+    if (this.boss === 'horror') this.buildHorror();
     if (this.boss === 'gondolier') this.buildGondolier();
     if (this.boss === 'chef') this.buildChef();
     if (this.kind === 'brute') this.buildHardHat();
@@ -246,7 +248,7 @@ export class Zombie {
     if (ordinary && Math.random() < 0.4) wounds.push([rand(1.38, 1.44), rand(-0.12, 0.12), rand(0.03, 0.06)]);
     const look = {
       build, skin, rim, rimColor, wounds, eyes: this.eyeMat,
-      face: this.isBoss ? 0 : pick(FACES_OF[build]),
+      face: build === 'horror' ? 1 : this.isBoss ? 0 : pick(FACES_OF[build]),
       bloody: ordinary ? rand(0.75, 1.25) : 0.7,
       trousers: { part: 'trousers', color: pick(TROUSERS), cuts: [0, rand(-0.05, 0.12), rand(-0.05, 0.12)], holes: 0.25 },
       shoes: { part: 'shoes', color: 0x2e241c, roughness: 0.55, holes: 0, cuts: [0, 0, 0] },
@@ -284,6 +286,13 @@ export class Zombie {
     if (this.boss === 'chancellor') {
       const suit = { color: 0x2a2c3c, pattern: 'pinstripe', patternColor: 0x8a8a9c, roughness: 0.75, ...whole };
       Object.assign(look, { shirt: { part: 'coat', ...suit }, trousers: { part: 'trousers', ...suit } });
+    }
+    if (this.boss === 'horror') { // what is left of the suit
+      const suit = { color: 0x2a2c3c, pattern: 'pinstripe', patternColor: 0x8a8a9c, roughness: 0.75, holes: 0.6 };
+      Object.assign(look, {
+        shirt: { part: 'vest', ...suit, cuts: [0.04, 0.05, 0.12] }, trousers: { part: 'trousers', ...suit, cuts: [0, 0.12, 0.28] }, shoes: null,
+        bloody: 1.25, wounds: [[1.3, 0.05, 0.11], [1.1, -0.09, 0.08]],
+      });
     }
     if (this.boss === 'gondolier') {
       look.shirt = { part: 'shirt', color: 0xd8d2c4, pattern: 'hoops', patternColor: 0x18264e, ...whole, holes: 0.3 };
@@ -377,6 +386,41 @@ export class Zombie {
       this.coins.push(coin);
     }
     this.buildAura(0xb01010);
+  }
+
+  // The gold was inside him all along, and it has grown.
+  buildHorror() {
+    const gold = this.goldMaterial(0xe0a838), { up } = this.corpse.frame.J, Y = new THREE.Vector3(0, 1, 0);
+    const grow = (bone, from, dir, length, thick) => {
+      const d = new THREE.Vector3(...dir).normalize(), spike = this.mesh(new THREE.ConeGeometry(thick, length, 7), gold);
+      const [x, y, z] = this.corpse.skinAt(from, d.toArray());
+      const out = d.clone().lerp(Y, 0.3).normalize();
+      spike.quaternion.setFromUnitVectors(Y, out);
+      this.corpse.strapAt(bone, spike, [x + out.x * length * 0.4, y + out.y * length * 0.4, z + out.z * length * 0.4]);
+    };
+    const chest = [0, up + 1.38, -0.02];
+    for (let i = 0; i < 9; i++) { // a crest over the shoulders
+      const a = (i / 8 - 0.5) * 2.7;
+      grow('chest', chest, [Math.sin(a), 0.75 + 0.35 * Math.cos(a), -0.35 - 0.3 * Math.cos(a)], 0.2 + 0.2 * Math.cos(a) + rand(0, 0.08), rand(0.022, 0.034));
+    }
+    for (let i = 0; i < 10; i++) grow('chest', chest, [rand(-1, 1), rand(-0.4, 0.5), -1], rand(0.08, 0.2), rand(0.014, 0.024));
+    for (let i = 0; i < 6; i++) grow('spine', [0, up + 1.14, 0], [rand(-0.8, 0.8), rand(-0.3, 0.2), -1], rand(0.07, 0.15), 0.016);
+    for (let i = 0; i < 9; i++) { // and coins coming through the skin
+      const [x, y, z] = this.corpse.front(rand(1.05, 1.42), rand(-0.17, 0.17));
+      const coin = this.mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.006, 14), gold);
+      coin.rotation.set(Math.PI / 2 + rand(-0.6, 0.6), 0, rand(-0.6, 0.6));
+      this.corpse.strapAt('chest', coin, [x, y, z]);
+    }
+    const hat = new THREE.Group(), felt = this.plainMaterial(0x101016, 0.5);
+    const crown = this.mesh(new THREE.CylinderGeometry(0.2, 0.225, 0.2, 16), felt);
+    crown.position.set(0.02, 0.4, 0);
+    crown.rotation.z = -0.12;
+    const brim = this.mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.025, 20), felt);
+    brim.position.y = 0.31;
+    hat.add(crown, brim);
+    hat.rotation.set(-0.1, 0, 0.3);
+    this.putOn(hat, 0.003);
+    this.buildAura(0xd01008);
   }
 
   // tailcoat tails hanging behind
@@ -768,6 +812,11 @@ export class Zombie {
     this.drawLabel(false);
   }
 
+  // carried along by what it stands on: the feet come, too
+  ride(dx, dz) {
+    for (const p of [this.group.position, this.motion.lastAt, ...this.motion.feet.flatMap((f) => [f.at, f.from])]) { p.x += dx; p.z += dz; }
+  }
+
   // returns what happened in this frame, if anything did: 'strike' when its
   // attack lands, 'splash' when it breaks the canal surface, 'step' on a heavy
   // footfall, 'thud' on a heavier one, 'bang', 'burst' and 'smash' for what it
@@ -989,7 +1038,7 @@ export class Zombie {
       g.updateMatrixWorld(true);
       g.position.add(this.clutch.face.clone().sub(this.headWorldPos(new THREE.Vector3())).multiplyScalar(1 - Math.exp(-dt * 16 * smooth(-0.1, 0.4, p))));
     } else if (!['rise', 'dying', 'drop', 'vault'].includes(this.state)) {
-      const over = this.thin ? 0.34 + Math.sin(this.t * 1.3) * 0.08 : 0;
+      const over = this.thin ? 0.34 + Math.sin(this.t * 1.3) * 0.08 : this.floor;
       g.position.y = over + (g.position.y - over) * Math.exp(-dt * 7);
     }
     // eyes this close would blind you
@@ -999,9 +1048,9 @@ export class Zombie {
       this.glowMat.opacity = this.glowBase * this.glare;
       this.eyeMat.color.copy(this.eyeBase).multiplyScalar(this.glare);
     }
-    this.shadow.visible = !this.thin && g.position.y < 0.3;
+    this.shadow.visible = !this.thin && g.position.y < 0.3 + this.floor;
     // brutes shake the street with every footfall
-    if (landed && this.kind === 'brute' && this.state === 'walk') event = 'step';
+    if (landed && ((this.kind === 'brute' && this.state === 'walk') || this.boss === 'horror')) event = 'step';
     return event;
   }
 

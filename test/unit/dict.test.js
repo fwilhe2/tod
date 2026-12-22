@@ -32,7 +32,7 @@ for (const code of LANG_ORDER) {
       const b = L.bosses[boss];
       assert.ok(b?.name && b?.title, `boss ${boss} missing name/title`);
       assert.ok(b.phrases.length > 0);
-      for (const p of b.phrases) assert.ok(typeable(p), `untypeable phrase for ${boss}: ${JSON.stringify(p)}`);
+      for (const p of [...b.phrases, ...(b.second?.phrases ?? [])]) assert.ok(typeable(p), `untypeable phrase for ${boss}: ${JSON.stringify(p)}`);
     }
   });
 

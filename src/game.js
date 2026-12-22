@@ -16,6 +16,7 @@ import { Attract, loadSettings, loadScores, modeLabel } from './attract.js';
 import { Announcer } from './announcer.js';
 import { Grapple } from './grapple.js';
 import { Overdrive } from './overdrive.js';
+import { createAct } from './bosses.js';
 
 const ADVANCE_DIST = 26;
 const RAIL_END = -330; // the street is 440 long, keep some of it ahead
@@ -64,7 +65,7 @@ export class Game {
     this.demo = false;   // attract mode: the game plays itself
     this.autoT = 0;
 
-    // title|intro|playing|advance|bossintro|boss|volley|question|ending|
+    // title|intro|playing|advance|bossintro|boss|volley|transform|question|ending|
     // gameover|tally|results|initials|pause
     this.state = 'title';
     this.stateT = 0;
@@ -112,6 +113,7 @@ export class Game {
     this.resetStageStats();
 
     this.boss = null;
+    this.act = null;     // the boss's scenery and tricks
     this.bossKind = null;
     this.bossHP = 6;
     this.bossMaxHP = 6;
@@ -193,7 +195,7 @@ export class Game {
   }
 
   pause() {
-    if (this.demo || !['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro'].includes(this.state)) return;
+    if (this.demo || !['playing', 'advance', 'intro', 'boss', 'volley', 'question', 'bossintro', 'transform'].includes(this.state)) return;
     this.pausedFrom = { state: this.state, stateT: this.stateT };
     this.showScreen('pause');
     this.setState('pause');
@@ -239,6 +241,8 @@ export class Game {
   clearField() {
     for (const z of this.zombies) z.dispose(this.scene);
     if (this.boss) { this.boss.dispose(this.scene); this.boss = null; }
+    this.act?.dispose();
+    this.act = null;
     this.zombies = [];
     this.pending = [];
     this.target = null;
@@ -288,6 +292,8 @@ export class Game {
 
   startWave() {
     const f = this.fight;
+    this.act?.dispose();
+    this.act = null;
     this.spawned = 0;
     this.killed = 0;
     this.spawnTimer = 0.8;
@@ -333,6 +339,7 @@ export class Game {
       this.banner(this.tr('warning'), `${b.name} &mdash; ${b.title}`, '', true);
       this.say('Warning! A huge monster is approaching.', 'Achtung! Ein riesiges Monster nähert sich.');
       this.sfx.bossRoar();
+      this.act = createAct(next.boss, this, this.baseZ - ADVANCE_DIST);
       this.setState('bossintro');
     } else {
       this.banner(this.tr('clear'), this.tr('advancing'));
@@ -354,6 +361,7 @@ export class Game {
     this.boss.setState('idle');
     this.boss.label.visible = false;
     this.scene.add(this.boss.group);
+    this.act ??= createAct(f.boss, this, this.baseZ);
     this.bossMaxHP = f.hp;
     this.bossHP = f.hp;
     this.phrasesDone = 0;
@@ -386,6 +394,14 @@ export class Game {
     const todo = this.phrase.slice(this.phraseProgress);
     this.hud.phrasebox.innerHTML =
       `<span class="done">${done}</span><span class="todo">${todo}</span>`;
+  }
+
+  // whatever this boss does that no other does; over when nothing is left of it
+  startTrick() {
+    this.hud.phrasebox.style.display = 'none';
+    this.setState('volley');
+    this.volleyThrown = true;
+    this.act.trick();
   }
 
   // the boss winds up and throws: every projectile is a short word to shoot down
@@ -452,6 +468,7 @@ export class Game {
   bossDefeated() {
     this.addScore(5000);
     this.killBoss();
+    this.act?.end();
     this.shout('K.O.!', 'bad', '+5000');
     this.say('Boss defeated!', 'Boss besiegt!');
     this.hud.phrasebox.style.display = 'none';
@@ -668,6 +685,7 @@ export class Game {
     this.sfx.coin();
     this.say('Here we go!', 'Weiter gehts!');
     if (this.boss) {
+      this.act?.reset();
       this.boss.setState('idle');
       this.nextPhrase();
       this.setState('boss');
@@ -1128,15 +1146,17 @@ export class Game {
     if (this.bossHP <= 0) {
       this.slowmo = 1.2;
       this.sfx.bossRoar();
+      if (this.act.transform()) return;
       if (this.bossKind === 'chancellor') {
         this.startQuestion();
       } else {
         this.bossDefeated();
       }
-    } else if (this.phrasesDone % 2 === 1 || this.bossHP <= 2) {
-      this.startVolley();
     } else {
-      this.nextPhrase();
+      const next = this.act.next(this.phrasesDone);
+      if (next === 'trick') this.startTrick();
+      else if (next === 'volley') this.startVolley();
+      else this.nextPhrase();
     }
   }
 
@@ -1342,6 +1362,7 @@ export class Game {
     }
 
     this.updatePower(dt);
+    this.act?.update(dt);
     if (this.mustType()) this.typeTime += rawDt;
 
     // power-up timers run in combat only
@@ -1430,6 +1451,9 @@ export class Game {
         }
         break;
       }
+      case 'transform':
+        this.updateBoss(dt);
+        break;
       case 'bossdown':
         this.updateBoss(dt);
         if (this.stateT > 2.2) this.startTally();
@@ -1494,7 +1518,13 @@ export class Game {
       cam.position.y += rand(-s, s);
     }
     // glance up at a giant while one is on the field
-    const lift = this.boss && ['boss', 'volley', 'question', 'bossdown'].includes(this.state) ? 1.6 : 0;
+    let lift = 0;
+    if (this.boss && ['boss', 'volley', 'transform', 'question', 'bossdown'].includes(this.state)) {
+      // his face belongs below his health bar, but not at the price of the street
+      const head = this.boss.headWorldPos(new THREE.Vector3());
+      const angle = Math.atan2(head.y - cam.position.y, Math.max(1, cam.position.z - head.z)) - 0.14;
+      lift = Math.min(2.8, Math.max(1.6, 12 * Math.tan(angle)));
+    }
     this.lookLift = (this.lookLift ?? 0) + (lift - (this.lookLift ?? 0)) * (1 - Math.exp(-dt * 2));
     cam.lookAt(0, 1.7 + this.lookLift, this.baseZ - 12);
     if (this.state === 'title') {
@@ -1543,6 +1573,7 @@ export class Game {
   updateBoss(dt) {
     if (!this.boss) return;
     const ev = this.boss.update(dt, this.camera.position);
+    if (ev === 'step') { this.sfx.stomp(); this.shakeT = Math.max(this.shakeT, 0.1); }
     if (ev === 'throw' && this.state === 'volley' && !this.volleyThrown) this.spawnVolley();
     if (this.boss.dead) { this.boss.dispose(this.scene); this.boss = null; }
   }
@@ -1608,7 +1639,7 @@ export class Game {
         if (this.target === z) this.target = null;
         if (z.isProjectile) {
           if (live) {
-            this.damagePlayer(1);
+            this.damagePlayer(z.damage);
             this.fx.spark(this.camera.position.clone().add(new THREE.Vector3(0, 0, -0.8)), 20, 0xffc870, 4);
           }
         } else if (z.kind === 'bloater') {

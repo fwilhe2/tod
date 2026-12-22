@@ -212,6 +212,20 @@ export default {
         'behold my diversified portfolio of plagues and sorrows',
         'the quarterly report of the apocalypse is due at dawn',
       ],
+      // once his shirt has burst
+      second: {
+        title: 'THE GOLDEN CALF',
+        phrases: [
+          'every coin has two sides and this is the other one',
+          'you cannot kill what is too big to fail',
+          'i am the bubble and i have burst',
+          'flesh is a liability gold is forever',
+          'there is no bottom line only a bottom',
+          'all of you belongs to me with interest',
+          'the vault was never meant to hold money',
+          'feed me your savings and then your fingers',
+        ],
+      },
     },
   },
 

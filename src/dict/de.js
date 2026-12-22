@@ -216,6 +216,20 @@ export default {
         'siehe mein breit gestreutes portfolio aus plagen und kummer',
         'der quartalsbericht der apokalypse ist im morgengrauen fällig',
       ],
+      // sobald ihm das Hemd geplatzt ist
+      second: {
+        title: 'DAS GOLDENE KALB',
+        phrases: [
+          'jede münze hat zwei seiten und das ist die andere',
+          'was zu groß zum scheitern ist stirbt nicht',
+          'ich bin die blase und ich bin geplatzt',
+          'fleisch vergeht aber gold bleibt',
+          'unterm strich steht nur noch ein abgrund',
+          'alles an dir gehört mir und zwar mit zinsen',
+          'der tresor war nie für geld gedacht',
+          'gib mir erst dein erspartes und dann deine finger',
+        ],
+      },
     },
   },
 

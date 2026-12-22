@@ -435,6 +435,12 @@ export class Motion {
     this.hang(t, 0, 0, 0.16);
     if (armed) { this.hang(t, 1, -0.25, 0.2); t.e1x = -1.0; t.e1y = 0; } else this.hang(t, 1, 0, 0.16);
     t.jaw = 0.25 + Math.sin(z.t * 0.8) * 0.08;
+    if (z.boss === 'horror') { // nothing about it is at rest
+      this.back(t, z.hunch, 0);
+      t.cy = -t.by * 1.2 + Math.sin(z.t * 0.7) * 0.06;
+      for (const i of [0, 1]) this.reach(t, i, 0.38 + Math.sin(z.t * 0.6 + i * 2) * 0.05, -0.25);
+      t.jaw = 0.55 + Math.sin(z.t * 1.1) * 0.15;
+    }
     if (z.state === 'stagger') {
       const q = Math.sin(Math.PI * clamp(p / 0.5, 0, 1));
       t.sx -= 0.3 * q; t.cx -= 0.35 * q; t.jaw = 0.8;

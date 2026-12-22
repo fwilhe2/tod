@@ -11,9 +11,9 @@ const maps = ({ albedo, normal }) => ({ map: tex(albedo, { srgb: true }), normal
 const SKIN_TEX = maps(skinMaps()), CLOTH_TEX = maps(clothMaps());
 
 // which faces go with which body
-export const FACES_OF = { normal: [0, 1, 2], gaunt: [1, 2], bloated: [0, 2], bloater: [2], brute: [0], alive: [3] };
+export const FACES_OF = { normal: [0, 1, 2], gaunt: [1, 2], bloated: [0, 2], bloater: [2], brute: [0], alive: [3], horror: [1] };
 const HAIRCUTS = [{ length: 0.35, bald: 0.25 }, { length: 0.95, bald: 0.45 }, { kempt: true }];
-const CUTS_OF = { brute: [], alive: [2] };
+const CUTS_OF = { brute: [], horror: [], alive: [2] };
 
 const made = new Map();
 function once(key, make) {
@@ -58,8 +58,8 @@ export function chores() {
   for (const build of Object.keys(BUILDS)) {
     list.push(() => frameOf(build));
     if (build === 'normal') list.push(() => partOf(build, 'coat'));
-    const top = { brute: 'vest', bloater: 'crop' }[build] ?? 'shirt';
-    for (const part of ['body', top, 'trousers', 'shoes', ...(build === 'alive' ? [] : ['tie'])]) both(build, part);
+    const top = { brute: 'vest', horror: 'vest', bloater: 'crop' }[build] ?? 'shirt';
+    for (const part of ['body', top, 'trousers', 'shoes', ...(build === 'alive' || build === 'horror' ? [] : ['tie'])]) both(build, part);
     for (const face of FACES_OF[build]) {
       for (const part of ['head', 'hard', 'eyes']) both(build, part, face);
       for (const cut of CUTS_OF[build] ?? [0, 1]) list.push(() => partOf(build, 'hair', face, cut));
@@ -204,6 +204,18 @@ export class Corpse {
       z -= Math.max(d * 0.8, 0.003);
     }
     return [across, y, z];
+  }
+
+  // the bind pose point where a ray from the outside towards `from` meets skin
+  skinAt(from, dir) {
+    const { clay } = this.frame, p = (d) => from.map((v, k) => v + dir[k] * d);
+    let far = 0.9;
+    for (let i = 0; i < 80 && far > 0; i++) {
+      const d = clay(...p(far));
+      if (d < 0.003) break;
+      far -= Math.max(d * 0.7, 0.003);
+    }
+    return p(far);
   }
 
   // fix a rigid object to a bone at a point given in the bind pose

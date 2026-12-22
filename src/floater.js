@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { WordLabel } from './label.js';
+import { Typeable } from './typeable.js';
 import { radialCanvas } from './textures.js';
 import { PICKUPS } from './levels.js';
 
-// Typeable things that aren't ghouls: power-up canisters drifting over the
-// street, and whatever a boss hurls at you. They share the ghouls' targeting
-// interface (word, progress, state, label, headWorldPos...) so the lock-on
-// code treats them all alike.
+// Things in the air: power-up canisters drifting over the street, and whatever
+// a boss hurls at you.
 
 const GLOW = new THREE.CanvasTexture(radialCanvas([
   [0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.35)'], [1, 'rgba(255,255,255,0)'],
@@ -64,28 +62,17 @@ const COIN = new THREE.CylinderGeometry(0.45, 0.45, 0.07, 28);
 const FISH = new THREE.SphereGeometry(0.3, 14, 10);
 const FISH_TAIL = new THREE.ConeGeometry(0.22, 0.35, 4);
 
-export class Floater {
+export class Floater extends Typeable {
   // kind: 'pickup' (opts.type: medkit|bomb|freeze|double) or 'projectile'
   // (opts.prop: cleaver|coin|fish, opts.from, opts.to, opts.time)
   constructor(word, kind, opts = {}, env = null) {
-    this.word = word;
-    this.isFloater = true;
+    super(word);
     this.kind = kind;
     this.isPickup = kind === 'pickup';
     this.isProjectile = kind === 'projectile';
     this.type = opts.type ?? null;
-    this.progress = 0;
-    this.state = 'float';
-    this.stateT = 0;
-    this.dead = false;
-    this.t = rand(0, 10);
-    this.mats = [];
-    this.group = new THREE.Group();
-    this.body = new THREE.Group();
-    this.group.add(this.body);
-    this.hitFlash = 0;
 
-    const mat = (m) => { this.mats.push(m); return m; };
+    const mat = (m) => this.mat(m);
     let accent, glowColor;
     if (this.isPickup) {
       const p = PICKUPS[this.type];
@@ -164,34 +151,10 @@ export class Floater {
     this.glow = glow;
     this.light = null;
 
-    this.wl = new WordLabel(word, accent);
-    this.label = this.wl.sprite;
-    this.label.position.set(0, this.isPickup ? 1.15 : 0.85 + (opts.slot ?? 0) * 0.55, 0);
+    this.tag(accent, this.isPickup ? 1.15 : 0.85 + (opts.slot ?? 0) * 0.55);
     if (this.isPickup) this.body.scale.setScalar(1.5);
     if (this.isProjectile && this.delay > 0) this.group.visible = false;
-    this.baseLabelW = this.wl.baseW;
-    this.group.add(this.label);
     this.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  }
-
-  drawLabel(targeted) { this.wl.draw(this.progress, targeted); }
-  shorten(word) {
-    this.word = word;
-    this.wl.setWord(word);
-    this.baseLabelW = this.wl.baseW;
-    this.drawLabel(false);
-  }
-  headWorldPos(out) { return this.body.getWorldPosition(out); }
-  hit() { this.hitFlash = 1; }
-  shed() { return null; }
-  decapitate() { return null; }
-  knockback() {}
-
-  die() {
-    if (this.state === 'dying') return;
-    this.state = 'dying';
-    this.stateT = 0;
-    this.label.visible = false;
   }
 
   update(dt, camPos, slow = 1) {
@@ -233,11 +196,5 @@ export class Floater {
       if (p >= 1) { this.die(); ev = 'strike'; }
     }
     return ev;
-  }
-
-  dispose(scene) {
-    scene.remove(this.group);
-    this.wl.dispose();
-    for (const m of this.mats) m.dispose();
   }
 }

@@ -261,6 +261,13 @@ export function buildWorld(scene, sfx, renderer) {
   scene.add(water);
   const basePos = waterGeo.attributes.position.array.slice();
 
+  // the same water, on the days it does not stay in the canal
+  const EBB = -0.95, HIGH = 0.26;
+  const tide = new THREE.Mesh(new THREE.PlaneGeometry(39.6, 130), waterMat);
+  tide.rotation.x = -Math.PI / 2;
+  tide.position.set(7.4, EBB, 0);
+  scene.add(tide);
+
   // embankments, bridges, mooring poles, gondolas
   const canal = buildCanal(scene);
 
@@ -464,10 +471,13 @@ export function buildWorld(scene, sfx, renderer) {
     ways: city.ways, // doors, windows and balconies
     storm: false, // whatever the district's own weather is
     dark: false, // the power is out
+    flood: false, // water in the street
+    extraLights: [], // { pos, k }: fires and such, lit like lamps
+    get waterline() { return tide.position.y; },
     calm: false, // steady lamps, and lightning that glows instead of strobing
     strike() { nextStrike = 0; },
     renderReflection(camera) {
-      mirror.render(scene, camera, [street, water]);
+      mirror.render(scene, camera, [street, water, tide]);
     },
     setMood(i) {
       mood = MOODS[Math.min(i, MOODS.length - 1)];
@@ -483,6 +493,10 @@ export function buildWorld(scene, sfx, renderer) {
       moonlight.position.copy(moonlight.target.position).addScaledVector(MOON_DIR, 80);
       bolt.target.position.copy(moonlight.target.position);
       bolt.position.copy(bolt.target.position).addScaledVector(boltDir, 80);
+
+      const level = this.flood ? HIGH : EBB;
+      tide.position.y += Math.sign(level - tide.position.y) * Math.min(Math.abs(level - tide.position.y), dt * 0.24);
+      tide.position.z = camPos.z - 50;
 
       // crossfade the district atmosphere
       const mk = 1 - Math.exp(-dt * 0.8);
@@ -595,7 +609,7 @@ export function buildWorld(scene, sfx, renderer) {
       haloOpacity.needsUpdate = coneStrength.needsUpdate = true;
       haloFog.value = cur.fog;
       // hand the pooled lights to the nearest lamps ahead of the camera
-      const near = [...lampGlows, ...city.ways.lit]
+      const near = [...lampGlows, ...city.ways.lit, ...this.extraLights]
         .filter((lg) => lg.pos.z < camPos.z + 4 && lg.pos.z > camPos.z - 60)
         .sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos));
       for (let i = 0; i < lightPool.length; i++) {

@@ -42,7 +42,7 @@ export const STAGES = [
       { mood: 10, tier: 4, survivors: 2, count: 16, simult: 3, speed: [1.0, 1.3], pickups: 3,
         mix: { walker: 0.25, runner: 0.17, crawler: 0.08, bloater: 0.1, brute: 0.12, screamer: 0.08, ghost: 0.08, riot: 0.12 }, sub: { en: 'THE LAST BLOCK', de: 'DER LETZTE BLOCK' } },
     ],
-    boss: 'chancellor', bossMood: 5, bossHP: 6,
+    boss: 'chancellor', bossMood: 5, bossHP: 4, // and then some, see bosses.js
   },
 ];
 

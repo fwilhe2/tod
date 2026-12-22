@@ -30,6 +30,7 @@ export const BUILDS = {
   bloated: { ...NORMAL, shoulders: 1.04, chest: 1.1, waist: 1.2, hips: 1.14, arms: 1.16, legs: 1.14, belly: 0.17, bellyOut: 0.07, ribs: 0, neck: 1.25, head: 1.03 },
   bloater: { ...NORMAL, shoulders: 1.08, chest: 1.2, waist: 1.35, hips: 1.25, arms: 1.12, legs: 1.2, belly: 0.29, bellyOut: 0.13, ribs: 0, neck: 1.4, head: 0.98 },
   brute: { ...NORMAL, shoulders: 1.34, chest: 1.3, waist: 1.2, hips: 1.14, arms: 1.5, legs: 1.26, belly: 0.15, bellyOut: 0.04, ribs: 0, neck: 1.6, head: 0.88, armLength: 1.12, legLength: 0.94 },
+  horror: { ...NORMAL, shoulders: 1.52, chest: 1.42, waist: 1.02, hips: 1.1, arms: 1.55, legs: 1.32, ribs: 0.9, neck: 1.5, head: 0.86, armLength: 1.42, legLength: 0.9 },
 };
 
 export const lerp = (a, b, t) => a + (b - a) * t;

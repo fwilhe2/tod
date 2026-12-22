@@ -38,7 +38,7 @@ function stripeTexture(a, b) {
 }
 
 // a gondola-ish hull: a box bent into a long, narrow, upswept boat
-function hullGeometry(len) {
+export function hullGeometry(len, bow = 1.1, stern = 0.7) {
   const g = new THREE.BoxGeometry(1.25, 0.55, len, 4, 2, 24);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -48,7 +48,7 @@ function hullGeometry(len) {
     const taper = Math.pow(Math.max(0, 1 - t * t), 0.55);
     x *= taper;
     if (y < 0) x *= 0.55; // narrow, rounded keel
-    y += Math.pow(Math.abs(t), 3.5) * (t > 0 ? 1.1 : 0.7); // ends sweep upward
+    y += Math.pow(Math.abs(t), 3.5) * (t > 0 ? bow : stern); // ends sweep upward
     p.setXYZ(i, x + 0.08 * (1 - t * t), y, z); // gondolas list to one side
   }
   g.computeVertexNormals();
