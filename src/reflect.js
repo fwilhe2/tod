@@ -5,6 +5,7 @@ import * as THREE from 'three';
 // which maps a world position straight to projective reflection UVs.
 // (Adapted from three's Reflector, but world-space and driven explicitly.)
 export const NO_REFLECT_LAYER = 1; // things on this layer never show up in puddles
+export const WORD_LAYER = 2;       // and these only on top of the finished picture
 
 export function createMirror(renderer, scale = 0.5) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(scale);

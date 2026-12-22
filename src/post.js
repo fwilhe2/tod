@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { WORD_LAYER } from './reflect.js';
 
 // The grade pass reads composer passes by index in debug tools: 0 render,
 // 1 bloom, 2 output, 3 fxaa, 4 grade.
@@ -200,8 +201,26 @@ export function createPost(renderer, scene, camera) {
   const splatTex = new THREE.CanvasTexture(splatCanvas);
   u.tSplat.value = splatTex;
 
+  // The words, straight on the screen. In a scene of their own: without its
+  // lights the street would have to look up all its shaders again every frame.
+  const overlay = new THREE.Scene();
+  overlay.matrixWorldAutoUpdate = false;
+  const drawWords = (words) => {
+    if (!words.length) return;
+    const { mask } = camera.layers, { autoClear } = renderer;
+    overlay.children = words; // borrowed, they stay with their owners
+    camera.layers.set(WORD_LAYER);
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.render(overlay, camera);
+    renderer.autoClear = autoClear;
+    camera.layers.mask = mask;
+    overlay.children = [];
+  };
+
   return {
     composer,
+    words: [], // sprites to show on top of everything
     hurt: 0,
     punch: 0,
     lowHP: 0,
@@ -232,6 +251,7 @@ export function createPost(renderer, scene, camera) {
       u.punch.value = this.calm ? 0 : this.punch;
       u.lowHP.value += (this.lowHP - u.lowHP.value) * Math.min(1, dt * 3);
       composer.render(dt);
+      drawWords(this.words);
     },
   };
 }

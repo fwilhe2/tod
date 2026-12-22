@@ -1,33 +1,60 @@
 import * as THREE from 'three';
-import { NO_REFLECT_LAYER } from './reflect.js';
+import { WORD_LAYER } from './reflect.js';
 
 const LABEL_FONT = 'bold 56px "Courier New", ui-monospace, monospace';
+const SHARP = 2; // canvas pixels per unit
 
-// Keep tags from covering each other. The nearest stay where they are, the
-// others move up or down to the closest free spot.
-// tags: { sprite, scale, lift } nearest first; scale is that of the parent
-const HEADROOM = 0.66; // the score line is above this (0 middle, 1 top)
+// Where the words go. Every one of them is on the screen in full, at a size
+// that can be read, and none covers another or the HUD. First come, first
+// served: the first tag gets the best place, over the head it belongs to.
+//
+// tags: { sprite, scale, baseW }; scale is that of the parent
+// top, bottom: words stay between these heights (0 middle, 1 top)
+// taken: { x, y, w, h } where something else is, x and y being the middle
+//
+// All sizes are in halves of the picture's height.
+const TALL = 0.168;  // a tag further away than FAR
+const FAR = 11, CLOSE = 4;
+const WIDEST = 0.6;  // no more than this much of the width of the picture
+const EDGE = 0.03, GAP = 0.016;
+const PILL = 64 / 96, ABOVE = 6 / 96; // the pill is lower than its canvas, and not in the middle of it
 const _at = new THREE.Vector3();
-export function spreadLabels(tags, camera, dt) {
-  const placed = [], half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), ease = 1 - Math.exp(-dt * 9);
+const clamp = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+
+export function placeLabels(tags, camera, dt, { top = 0.66, bottom = -0.16, taken = [] } = {}) {
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = camera.aspect, ease = 1 - Math.exp(-dt * 9);
+  const crowd = clamp(1 - (tags.length - 8) * 0.04, 0.72, 1);
+  const placed = [...taken];
   for (const tag of tags) {
     const { sprite, scale } = tag;
     const depth = -sprite.getWorldPosition(_at).applyMatrix4(camera.matrixWorldInverse).z;
-    if (depth < 0.3) continue;
-    _at.applyMatrix4(camera.projectionMatrix);
-    // sizes and positions in units of half the picture's height
-    const per = 1 / (depth * half), w = sprite.scale.x * scale * per, h = sprite.scale.y * scale * per * 0.72; // (the pill is lower than its canvas)
-    const x = _at.x * camera.aspect, top = Math.max(HEADROOM - h / 2, _at.y);
-    const now = _at.y + tag.lift * per * scale; // where it is at the moment
-    const inWay = placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2);
-    const free = (y) => y <= top && inWay.every((p) => Math.abs(p.y - y) >= (p.h + h) / 2);
-    // moving costs, too: a tag that found its place should not hop about
-    const cost = (y) => Math.abs(y - _at.y) + Math.abs(y - now) * 0.5;
-    const spots = [_at.y, ...inWay.flatMap((p) => [1, -1].map((side) => p.y + side * ((p.h + h) / 2 + 0.004)))].filter(free);
-    const y = spots.length ? spots.reduce((m, s) => (cost(s) < cost(m) ? s : m)) : _at.y;
-    placed.push({ x, y, w, h });
-    tag.lift += ((y - _at.y) / per / scale - tag.lift) * ease;
-    sprite.center.y = 0.5 - tag.lift / sprite.scale.y;
+    tag.shown = depth > 0.3; // not behind you
+    if (!tag.shown) continue;
+    const per = 1 / (depth * half), x = _at.x * per, y = _at.y * per;
+
+    const ratio = (tag.baseW * 90) / 96, near = clamp((FAR - depth) / (FAR - CLOSE), 0, 1);
+    const size = Math.min(TALL * (1 + 0.45 * near) * crowd, (WIDEST * 2 * wide) / ratio);
+    tag.size += (size - tag.size) * (tag.size ? ease : 1);
+    const w = tag.size * ratio + GAP, h = tag.size * PILL + GAP;
+    const inX = (v) => clamp(v, w / 2 + EDGE - wide, wide - EDGE - w / 2), inY = (v) => clamp(v, bottom + h / 2, top - h / 2);
+
+    // where it wants to be, and where it is at the moment: moving costs, too, or
+    // tags would hop about
+    const x0 = inX(x), y0 = inY(y), x1 = inX(x + tag.dx), y1 = inY(y + tag.dy);
+    const cost = ([a, b]) => Math.abs(a - x0) * 1.2 + Math.abs(b - y0) + 0.5 * Math.hypot(a - x1, b - y1);
+    const free = ([a, b]) => placed.every((p) => Math.abs(p.x - a) >= (p.w + w) / 2 - 1e-6 || Math.abs(p.y - b) >= (p.h + h) / 2 - 1e-6);
+    const xs = placed.flatMap((p) => [p.x - (p.w + w) / 2, p.x + (p.w + w) / 2]).map(inX), ys = placed.flatMap((p) => [p.y - (p.h + h) / 2, p.y + (p.h + h) / 2]).map(inY);
+    let spots = [[x0, y0], ...xs.map((a) => [a, y0]), ...ys.map((b) => [x0, b])].filter(free);
+    if (!spots.length) spots = xs.flatMap((a) => ys.map((b) => [a, b])).filter(free);
+    const spot = spots.length ? spots.reduce((m, s) => (cost(s) < cost(m) ? s : m)) : [x0, y0];
+    placed.push({ x: spot[0], y: spot[1], w, h });
+
+    const go = tag.placed ? ease : 1;
+    tag.placed = true;
+    tag.dx = inX(x + tag.dx + (spot[0] - x - tag.dx) * go) - x;
+    tag.dy = inY(y + tag.dy + (spot[1] - y - tag.dy) * go) - y;
+    sprite.scale.set((w - GAP) / per / scale, tag.size / per / scale, 1);
+    sprite.center.set(0.5 - tag.dx / (w - GAP), 0.5 - (tag.dy / tag.size - ABOVE));
   }
 }
 
@@ -50,15 +77,16 @@ export class WordLabel {
     this.ctx = this.canvas.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    // dimmed below the bloom threshold so the words stay crisp; only the
-    // typed letters (drawn hotter) are allowed to glow
+    // drawn on top of the finished picture (see post.js): no fog, no bloom and
+    // no blood on the lens between you and the word
     this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.tex, transparent: true, depthTest: false, color: 0xb8b8b8,
+      map: this.tex, transparent: true, depthTest: false, fog: false, toneMapped: false,
     }));
-    this.sprite.renderOrder = 10;
-    this.lift = 0;  // moved up by this much to clear the others
+    this.sprite.layers.set(WORD_LAYER);
+    this.sprite.frustumCulled = false;
     this.scale = 1;
-    this.sprite.layers.set(NO_REFLECT_LAYER); // no mirrored words in the puddles
+    this.size = 0;         // how high it is on the screen
+    this.dx = this.dy = 0; // how far from its owner's head
     this.setWord(word);
   }
 
@@ -66,9 +94,10 @@ export class WordLabel {
     this.word = word;
     this.ctx.font = LABEL_FONT;
     const w = Math.ceil(this.ctx.measureText(word).width) + 48;
-    if (this.canvas.width !== w) {
-      this.canvas.width = w;
-      this.canvas.height = 96;
+    if (this.width !== w) {
+      this.width = w;
+      this.canvas.width = w * SHARP;
+      this.canvas.height = 96 * SHARP;
       // a resized canvas needs a fresh GPU texture
       this.tex.dispose();
     }
@@ -83,16 +112,17 @@ export class WordLabel {
     const shown = this.jumble?.length === n && !targeted && !progress ? this.jumble : word;
     const list = [...shown].map((ch, i) => ({
       ch, done: i < progress,
-      // the first letter stays, or there would be nothing to aim at
-      alpha: i < progress || (i === 0 && !targeted) ? 1 : Math.min(1, Math.max(0, n - i - this.fade * n)),
+      // the first letter stays, or there would be nothing to aim at; and once you
+      // have started, so do the next few
+      alpha: i < progress + (targeted ? 3 : 1) ? 1 : Math.min(1, Math.max(0, n - i - this.fade * n)),
     }));
     return this.backwards ? list.reverse() : list;
   }
 
   draw(progress, targeted) {
-    const c = this.ctx, cv = this.canvas;
-    const W = cv.width, H = cv.height;
-    c.clearRect(0, 0, W, H);
+    const c = this.ctx, W = this.width;
+    c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+    c.clearRect(0, 0, W, 96);
     const x0 = 4, y0 = 10, bw = W - 8, bh = 64, r = 16;
     const pill = () => { c.beginPath(); c.roundRect(x0, y0, bw, bh, r); };
     const g = c.createLinearGradient(0, y0, 0, y0 + bh);
@@ -144,7 +174,7 @@ export class WordLabel {
   }
 
   // how much light there is to read by, 0..1
-  dim(k) { this.sprite.material.color.setHex(0xb8b8b8).multiplyScalar(k); }
+  dim(k) { this.sprite.material.color.setScalar(k); }
 
   // the same letters for the line at the bottom of the screen
   html(progress) {

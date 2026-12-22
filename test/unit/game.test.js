@@ -475,11 +475,9 @@ test('in a crowd, every word can still be read', () => {
   ['graveyard', 'crypt', 'moan', 'shroud', 'eyeball', 'bones', 'lantern', 'wither'].forEach((w, i) => send(g, 'walker', w, (i % 4) - 1.5, 11 + i * 0.8));
   const half = Math.tan(Math.PI / 6);
   const box = (z) => {
-    const p = z.label.getWorldPosition(g.camera.position.clone());
-    p.y += z.wl.lift * z.scale;
-    p.applyMatrix4(g.camera.matrixWorldInverse);
+    const p = z.label.getWorldPosition(g.camera.position.clone()).applyMatrix4(g.camera.matrixWorldInverse);
     const k = 1 / (-p.z * half);
-    return { word: z.word, x: p.x * k, y: p.y * k, w: z.label.scale.x * z.scale * k, h: z.label.scale.y * z.scale * k * 0.66 };
+    return { word: z.word, x: p.x * k + z.wl.dx, y: p.y * k + z.wl.dy, w: z.label.scale.x * z.scale * k, h: z.label.scale.y * z.scale * k * 0.66 };
   };
   step(g, 0.6);
   const covered = {}; // tags may pass each other, but not stay there

@@ -4,7 +4,7 @@ import { Floater } from './floater.js';
 import { Fx } from './fx.js';
 import { Effects } from './effects.js';
 import { Reticle } from './reticle.js';
-import { spreadLabels } from './label.js';
+import { placeLabels } from './label.js';
 import { pickWord, jumble, configureWords, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
@@ -1612,18 +1612,20 @@ export class Game {
 
     this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple || this.target?.isSurvivor ? null : this.target, cam.position);
 
-    // keep word labels legible at distance
-    const tagged = this.zombies.filter((z) => z.wl);
-    for (const z of tagged) {
+    // Every word on the screen, none in the way of another. What is being typed
+    // comes first, then the nearest.
+    const tags = [];
+    for (const z of this.zombies) {
+      if (!z.wl || !z.label.visible || !z.group.visible) continue;
       const d = z.group.position.distanceTo(cam.position);
-      const k = Math.max(1, d / 11) / (z.scale ?? 1);
-      z.label.scale.set(z.baseLabelW * k, (96 / 90) * k, 1);
-      z.wl.dim(1 - this.gloom * (z === this.target ? 0 : Math.min(0.65, Math.max(0, (d - 5) / 12))));
+      z.wl.dim(1 - this.gloom * (z === this.target ? 0 : Math.min(0.4, Math.max(0, (d - 5) / 12))));
       z.wl.scale = z.scale ?? 1;
-      z.wl.d = d;
-      z.wl.sprite.renderOrder = z === this.target ? 11 : 10 - d / 1000; // the nearest on top
+      z.wl.d = z === this.target ? 0 : d;
+      z.wl.sprite.renderOrder = -z.wl.d; // should it come to the worst, the nearest on top
+      tags.push(z.wl);
     }
-    spreadLabels(tagged.filter((z) => z.label.visible && z.group.visible).map((z) => z.wl).sort((a, b) => a.d - b.d), cam, dt);
+    placeLabels(tags.sort((a, b) => a.d - b.d), cam, dt, this.hudBoxes());
+    if (this.post) this.post.words = tags.filter((wl) => wl.shown).map((wl) => wl.sprite);
 
     this.updateTypebar();
     this.updatePowers();
@@ -1721,6 +1723,21 @@ export class Game {
         if (j !== -1) this.zombies.splice(j, 1);
       }
     }
+  }
+
+  // What the HUD takes up, for the words to keep clear of (see placeLabels).
+  hudBoxes() {
+    if (this.boxes && this.time < this.boxes.until) return this.boxes;
+    const H = window.innerHeight, W = window.innerWidth;
+    const boxes = this.boxes = { until: this.time + 0.25, top: 0.66, taken: [] };
+    const rect = (id) => { const r = $(id).getBoundingClientRect?.(); return r?.width && r.height ? r : null; };
+    // the score line, all the way across: words between its parts would be hard to find
+    const line = ['p1', 'hi', 'battery'].map(rect).filter(Boolean);
+    if (line.length) boxes.top = Math.max(0.5, 1 - (2 * (Math.max(...line.map((r) => r.bottom)) + 6)) / H);
+    for (const r of ['powers', 'bossui'].map(rect).filter(Boolean)) {
+      boxes.taken.push({ x: (r.left + r.right - W) / H, y: 1 - (r.top + r.bottom) / H, w: (2 * r.width) / H, h: (2 * r.height) / H });
+    }
+    return boxes;
   }
 
   // ---------------- HUD ----------------
