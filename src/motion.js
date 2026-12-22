@@ -69,7 +69,7 @@ export class Motion {
     this.now = {};   // joint angles and pelvis position
     this.speed = {}; // and how fast they change
     this.last = {};  // orientation of the limbs in the previous frame
-    this.gait = GAITS[z.kind] ?? GAITS.walker;
+    this.gait = z.crawl ? GAITS.crawler : GAITS[z.kind] ?? GAITS.walker;
     this.velocity = new THREE.Vector3();
     this.lastAt = z.group.position.clone();
     this.meanSurge = 1;
@@ -200,7 +200,7 @@ export class Motion {
       B[`hand${i}`].rotation.set(now[`w${i}x`], 0, now[`w${i}z`]);
       B[`hip${i}`].rotation.set(now[`l${i}x`], 0, now[`l${i}z`]);
       B[`knee${i}`].rotation.set(now[`k${i}x`], 0, 0);
-      B[`foot${i}`].rotation.set(0.35, 0, 0);
+      B[`foot${i}`].rotation.set(this.z.crawl ? 1.15 : 0.35, 0, 0);
     }
     if (this.standing > 0) this.plantFeet(dt);
     if (this.gripping > 0) this.plantHands();
@@ -354,7 +354,7 @@ export class Motion {
 
     if (z.crawl) return this.crawl(t, dt, look);
 
-    if (z.state !== 'rise' && z.state !== 'dying') landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
+    if (!['rise', 'dying', 'trip'].includes(z.state)) landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
     if (z.state !== 'rise') this.slipFeet(z.state === 'walk' ? 1.15 : 1); // a walking foot steps in time
     this.flat = z.state === 'idle' || z.state === 'throw' || z.state === 'stagger';
     const ahead = this.pelvis(t), near = smooth(11, 4.5, dist);
@@ -400,6 +400,7 @@ export class Motion {
         break;
       }
       case 'rise': this.rise(t, p); hurry = 1.4; break;
+      case 'trip': this.trip(t, p); hurry = { all: 2, p: 2.6, b: 2.6, a: 2, e: 2 }; break;
       case 'dying': this.die(t, p); hurry = this.fallRate; break;
       case 'idle': case 'throw': case 'stagger': hurry = this.loiter(t, p); break;
     }
@@ -461,6 +462,32 @@ export class Motion {
     t.l0x = lerp(-0.1, -1.1, smooth(0.55, 1.15, p)); t.k0x = lerp(0.35, 1.5, smooth(0.55, 1.15, p));
     t.l1x = 0.1; t.k1x = 0.5;
     t.jaw = 0.6;
+  }
+
+  // One leg is gone: onto the knee, onto the belly, hands out to break the fall.
+  trip(t, p) {
+    const J = this.J, knees = smooth(0, 0.36, p), face = smooth(0.24, 0.85, p) ** 1.2;
+    this.flat = true;
+    t.py = lerp(lerp(J.body[1], 0.5, knees), 0.14, face);
+    t.pz = 0.3 * knees + 0.35 * face;
+    t.bx = lerp(0.1 * knees, 1.42, face); t.sx = lerp(0.3 * knees, -0.22, face); t.cx = lerp(0.25 * knees, -0.3, face);
+    t.nx = lerp(0.1, -0.3, face);
+    t.bz = this.missing * 0.35 * knees * (1 - face);
+    t.jaw = 0.7;
+    this.standing = 1 - smooth(0.4, 0.8, p);
+    for (const i of [0, 1]) { this.reach(t, i, lerp(0.75, 1.1, face)); t[`l${i}x`] = 0.12; t[`k${i}x`] = 0.1; }
+  }
+
+  // From now on it moves on its hands. The group catches up with the body.
+  goDown() {
+    const { z, unit, now } = this, g = z.group, ahead = now.pz * unit;
+    g.position.x += Math.sin(g.rotation.y) * ahead;
+    g.position.z += Math.cos(g.rotation.y) * ahead;
+    this.lastAt.copy(g.position);
+    now.pz = 0;
+    this.gait = GAITS.crawler;
+    this.standing = 0;
+    for (const f of this.feet) { Object.assign(f, { x: 0.19, z: 0.66, u: 1, lift: 0 }); this.home(f, f.at); }
   }
 
   // Legs give way and the rest follows. Some go over backwards, some crumple
@@ -532,6 +559,7 @@ export class Motion {
   crawl(t, dt, look) {
     const { z } = this, dying = z.state === 'dying', p = z.stateT;
     const landed = dying ? null : this.step(dt, z.state === 'knock' ? 1.5 : 1);
+    if (!dying) this.gripping = Math.min(1, this.gripping + dt * 2.5);
     const [l, r] = this.feet, high = (r.lift - l.lift) / 0.07, bite = z.state === 'attack';
     const ahead = clamp(this.toLocal(r.at, v2).z - this.toLocal(l.at, v3).z, -0.6, 0.6);
     const rear = bite ? (p < 0.33 ? 1 : 0.25) : 0;

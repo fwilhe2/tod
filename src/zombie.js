@@ -55,7 +55,9 @@ const KIND_STYLE = {
 export class Zombie {
   static env = null; // reflection map for the bosses' gold and steel, set by main
 
-  // opts: { kind, boss, tint, special }
+  // opts: { kind, boss, tint, special, leg, tough }
+  // leg: the how-manieth hit takes a leg off (0: none does)
+  // tough: its word only costs it a leg, and then it needs another one
   constructor(word, x, z, speed, opts = {}) {
     this.word = word;
     this.boss = opts.boss ?? null;   // 'gondolier' | 'chef' | 'chancellor'
@@ -65,7 +67,7 @@ export class Zombie {
     this.progress = 0;
     this.speed = speed;
     this.pace = speed; // what it currently manages
-    this.state = 'walk'; // walk | rise | attack | knock | dying | idle | stagger | throw
+    this.state = 'walk'; // walk | rise | trip | attack | knock | dying | idle | stagger | throw
     this.stateT = 0;
     this.dead = false;   // fully finished, safe to remove
     this.t = rand(0, 10);
@@ -74,6 +76,8 @@ export class Zombie {
     this.seed = rand(0, 100);
     this.damage = this.kind === 'brute' ? 2 : 1;
     this.crawl = this.kind === 'crawler';
+    this.leg = opts.leg ?? 0;
+    this.tough = !!opts.tough;
 
     // every corpse reanimated a little differently
     this.hunch = this.kind === 'runner' ? rand(0.7, 0.9)
@@ -154,10 +158,20 @@ export class Zombie {
 
     this.wl = new WordLabel(word, this.special === 'coffee' ? 'rgba(255,196,96,0.8)' : style.accent ?? null);
     this.label = this.wl.sprite;
-    const heights = this.crawl ? CRAWL_LABEL_HEIGHTS : LABEL_HEIGHTS;
-    this.label.position.set(0, heights[labelSlot++ % heights.length] / (this.kind === 'brute' ? 1.25 : 1), 0);
+    this.slot = labelSlot++ % LABEL_HEIGHTS.length;
+    this.label.position.set(0, this.labelHeight(), 0);
     this.baseLabelW = this.wl.baseW;
     g.add(this.label);
+  }
+
+  labelHeight() { return (this.crawl ? CRAWL_LABEL_HEIGHTS : LABEL_HEIGHTS)[this.slot] / (this.kind === 'brute' ? 1.25 : 1); }
+
+  // hang another word on it
+  rename(word) {
+    this.word = word;
+    this.progress = 0;
+    this.wl.setWord(word);
+    this.baseLabelW = this.wl.baseW;
   }
 
   geo(g) { this.geos.push(g); return g; }
@@ -451,6 +465,7 @@ export class Zombie {
       [parts[i], parts[j]] = [parts[j], parts[i]];
     }
     this.shedQueue = [...parts, 'jaw'];
+    if (this.leg) this.shedQueue.splice(this.leg - 1, 0, 'leg');
   }
 
   // takes the next part off and returns it, ready to be flung
@@ -462,12 +477,32 @@ export class Zombie {
     }
     while (this.shedQueue.length) {
       const name = this.shedQueue.shift();
+      if (name === 'leg') {
+        const leg = this.topple();
+        if (leg) return leg;
+        continue;
+      }
       const size = { hand: 0.03, elbow: 0.042, jaw: 0 }[name.replace(/\d/, '')] * Math.max(1, this.corpse.frame.b.arms);
       const part = this.corpse.sever(name, { size });
       if (part) return part; // or it flew off with the rest of the arm
     }
     return null;
   }
+
+  // A leg shot from under it. It goes down and comes on along the ground.
+  // Returns the leg.
+  topple() {
+    if (this.crawl || this.isBoss || !['walk', 'attack', 'knock'].includes(this.state)) return null;
+    const i = this.motion.feet[0].u < 1 ? 1 : 0; // the one it stands on
+    const leg = this.corpse.sever(`knee${i}`, { size: 0.055 * this.corpse.frame.b.legs });
+    if (!leg) return null;
+    this.motion.missing = i ? 1 : -1;
+    this.setState('trip');
+    return leg;
+  }
+
+  // nothing left to grab you with
+  get armless() { return !this.corpse.has('hand0') && !this.corpse.has('hand1'); }
 
   get headless() { return !this.corpse.has('head'); }
 
@@ -595,8 +630,21 @@ export class Zombie {
         // drift toward the middle of the street, plus a drunken sideways stagger
         g.position.x += (camPos.x - g.position.x) * 0.06 * dt;
         if (!this.crawl) g.position.x += Math.sin(this.t * 0.6 + this.seed) * (this.kind === 'runner' ? 0.45 : 0.22) * dt;
-        const reach = this.kind === 'brute' ? 3.2 : this.crawl ? 2.3 : this.kind === 'runner' ? 2.9 : 2.7;
-        if (dist < reach) this.setState('attack');
+        const reach = this.crawl ? 2.3 : this.kind === 'brute' ? 3.2 : this.kind === 'runner' ? 2.9 : 2.7;
+        // without arms it has to get close enough to bite
+        if (dist < (this.armless ? reach * 0.62 : reach)) this.setState('attack');
+        break;
+      }
+      case 'trip': {
+        forward(this.pace * 0.6 * (1 - smooth(0, 0.7, p)));
+        if (p > 0.95) {
+          this.crawl = true;
+          this.pace = 0;
+          this.speed *= this.armless ? 0.4 : 0.65;
+          this.trail = 6; // seconds it goes on bleeding
+          this.motion.goDown();
+          this.setState('walk');
+        }
         break;
       }
       case 'attack': {
@@ -635,6 +683,7 @@ export class Zombie {
         break;
     }
 
+    this.label.position.y += (this.labelHeight() - this.label.position.y) * (1 - Math.exp(-dt * 5));
     if (!this.isBoss) this.corpse.detail(dist < (this.corpse.near ? 9 : 8));
 
     // everything above moves the ghoul; its limbs keep up on their own

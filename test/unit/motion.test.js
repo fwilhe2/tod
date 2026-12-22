@@ -45,6 +45,31 @@ for (const kind of KINDS) {
   });
 }
 
+test('a ghoul that loses a leg goes down smoothly and crawls on', () => {
+  const at = new THREE.Vector3(), before = new THREE.Vector3();
+  for (const kind of ['walker', 'runner', 'brute']) for (let n = 0; n < 6; n++) {
+    const z = ghoul(kind, -14);
+    follow(z, 60 + n * 7);
+    assert.ok(z.topple());
+    let jump = 0, start = true;
+    const fall = follow(z, 60 * 4, () => {
+      z.group.updateMatrixWorld(true);
+      z.headWorldPos(at);
+      if (!start) jump = Math.max(jump, at.distanceTo(before));
+      start = false;
+      before.copy(at);
+    });
+    assert.ok(fall.worst < 12, `${kind}: ${fall.worst.toFixed(1)}° in one frame, ${fall.where}`);
+    assert.ok(jump / z.scale < 0.11, `${kind}: the head jumped ${(jump * 100).toFixed(0)} cm`);
+    assert.ok(z.crawl && z.state === 'walk');
+    assert.ok(at.y < 1.1 * z.scale, `${kind}: the head is still at ${at.y.toFixed(2)}`);
+    assert.equal(z.topple(), null);
+    const from = z.group.position.z;
+    follow(z, 60 * 2);
+    assert.ok(z.group.position.z > from + 0.3, `${kind} stays where it fell`);
+  }
+});
+
 test('arms are carried, not waved', () => {
   for (const kind of ['walker', 'runner', 'brute']) for (let n = 0; n < 4; n++) {
     const z = ghoul(kind);

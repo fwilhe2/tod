@@ -88,6 +88,23 @@ test('a bloater takes its neighbours along', () => {
   assert.equal(g.kills, 2);
 });
 
+test('a tough one loses a leg, gets a new word and dies of that', () => {
+  const g = newGame();
+  startPlaying(g);
+  const z = onlyGhoul(g, 'crypt');
+  Object.assign(z, { tough: true, leg: 0 });
+  type(g, 'crypt');
+  assert.equal(g.kills, 0);
+  assert.equal(z.state, 'trip');
+  assert.notEqual(z.word, 'crypt');
+  assert.equal(z.progress, 0);
+  step(g, 1.2);
+  assert.ok(z.crawl);
+  type(g, z.word);
+  assert.equal(z.state, 'dying');
+  assert.equal(g.kills, 1);
+});
+
 test('delayed kills do not leak into the next run', () => {
   const g = newGame();
   startPlaying(g);

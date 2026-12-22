@@ -167,6 +167,7 @@ export class Game {
   waveCount() { return Math.max(3, Math.round(this.fight.count * this.horde)); }
   waveSimult() { return Math.max(1, Math.round(this.fight.simult * this.horde)); }
   ghouls() { return this.zombies.filter((z) => !z.isFloater); }
+  wordsInUse() { return this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word); }
 
   // ---------------- state helpers ----------------
   setState(s) {
@@ -375,7 +376,7 @@ export class Game {
     const from = this.boss.handWorldPos(new THREE.Vector3());
     this.sfx.whoosh();
     for (let i = 0; i < n; i++) {
-      const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
+      const inUse = this.wordsInUse();
       const word = pickWord(i === 0 ? 1 : 0, inUse, this.dice('volley', `${this.phrasesDone}-${i}`));
       const to = this.camera.position.clone().add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.3, 0.1), -0.6));
       const time = (3.2 + i * 0.5 + word.length * 0.18) / this.speed;
@@ -874,6 +875,7 @@ export class Game {
     if (this.target === z) this.target = null;
     if (z.isPickup) { this.collectPickup(z); return; }
     if (z.isProjectile) { this.shootDown(z); return; }
+    if (z.tough && !opts.blast && this.cripple(z)) return;
     const head = z.headWorldPos(new THREE.Vector3());
     let pts = 50 + z.word.length * 15;
     if (z.kind === 'brute') pts *= 2;
@@ -906,6 +908,23 @@ export class Game {
     z.die();
     this.countKill();
     if (z.kind === 'bloater') this.explode(z, opts.chain ?? 0);
+  }
+
+  // It should have died, but it only lost a leg. It comes on with a new word.
+  cripple(z) {
+    z.tough = false;
+    const leg = z.topple();
+    if (!leg) return false;
+    const at = z.headWorldPos(new THREE.Vector3());
+    this.effects.fling(leg, 1.2);
+    this.effects.gore(at, 14, 0.8);
+    this.effects.popup(this.tr('notDead'), at, '#ff8a6a', 'rgba(255,60,30,0.9)');
+    this.addScore(z.word.length * 15);
+    this.sfx.kill();
+    this.sfx.groan(0);
+    z.rename(pickWord(0, this.wordsInUse()));
+    z.missed = false;
+    return true;
   }
 
   countKill() {
@@ -1045,27 +1064,31 @@ export class Game {
   // ---------------- spawning / effects ----------------
   spawnZombie() {
     const f = this.fight;
-    const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
+    const inUse = this.wordsInUse();
     // roll everything up front so that no roll depends on another's outcome
     const dice = this.dice('ghoul', this.spawned);
     const kind = weighted(f.mix, dice);
     const pace = rand(f.speed[0], f.speed[1], dice);
-    const special = dice(), side = dice(), depth = dice();
+    const special = dice(), side = dice(), depth = dice(), luck = dice(), nth = dice();
     const word = pickWord(f.tier + KINDS[kind].tier, inUse, dice);
     const late = f.stage > 0 || f.area > 0;
     const coffee = kind === 'walker' && late && this.hp < MAX_HP && special < 0.1;
     const riser = kind === 'walker' && !coffee && late && special > 0.7;
     const speed = pace * KINDS[kind].speed * this.speed;
+    // how it takes being shot: some lose a leg on the way down, some lose
+    // nothing but a leg
+    const tough = !coffee && late && luck < ({ brute: 0.6, walker: 0.14 }[kind] ?? 0);
+    const leg = !tough && word.length > 3 && luck > 0.6 ? 1 + Math.floor(nth * 3) : 0;
     let z;
     if (riser) {
       // it comes up out of the canal, soaked dark
-      z = new Zombie(word, 13.5 + side * 2, this.baseZ - 12 - depth * 12, speed, { tint: 0x5c6a54 });
+      z = new Zombie(word, 13.5 + side * 2, this.baseZ - 12 - depth * 12, speed, { tint: 0x5c6a54, tough, leg });
       z.beginRise();
     } else {
       const [near, far] = { runner: [32, 40], crawler: [17, 24] }[kind] ?? [26, 36];
       const dist = near + depth * (far - near);
       z = new Zombie(word, this.camera.position.x - 7 + side * 14, this.baseZ - dist, speed, {
-        kind, special: coffee ? 'coffee' : null,
+        kind, special: coffee ? 'coffee' : null, tough, leg,
       });
     }
     this.scene.add(z.group);
@@ -1079,7 +1102,7 @@ export class Game {
     const types = Object.keys(PICKUPS);
     let type;
     do type = types[Math.floor(dice() * types.length)]; while (type === 'medkit' && this.hp >= MAX_HP);
-    const inUse = this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word);
+    const inUse = this.wordsInUse();
     const word = pickWord(Math.min(1, this.fight.tier), inUse, dice);
     const p = new Floater(word, 'pickup', { type, z: this.baseZ - rand(13, 19) }, Zombie.env);
     this.scene.add(p.group);
@@ -1349,6 +1372,11 @@ export class Game {
         const at = z.fleshWorldPos(new THREE.Vector3());
         if (Math.random() < 0.7) this.fx.spark(at, 2, z.kind === 'bloater' ? 0x9aff40 : 0xff7a28, 1.4, -2.5, 1.1);
         if (Math.random() < 0.12) this.fx.puff(at, { color: 0x2a2624, size: 0.4, grow: 3, ttl: 1.6, opacity: 0.35 });
+      }
+      // a leg short, it leaves a trail
+      if (z.trail > 0 && z.state !== 'dying') {
+        z.trail -= dt;
+        if (Math.floor(z.trail * 2.5) !== Math.floor((z.trail + dt) * 2.5)) this.fx.splat(z.group.position, rand(0.35, 0.7));
       }
       if (ev === 'splash') this.spawnSplash(z.group.position);
       if (ev === 'launch') this.sfx.whoosh();

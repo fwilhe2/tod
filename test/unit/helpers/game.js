@@ -127,6 +127,8 @@ export function addGhoul(game, word) {
   z.wl.setWord(word);
   z.kind = 'walker';
   z.special = null;
+  z.tough = false;
+  z.shedQueue = z.shedQueue.filter((part) => part !== 'leg');
   z.setState('walk');
   z.group.visible = true;
   z.group.position.set(0, 0, game.baseZ - 25);
