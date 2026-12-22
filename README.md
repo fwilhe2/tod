@@ -134,21 +134,28 @@ on a real GPU.
   Cast-iron lamps hang volumetric light cones in the rain, and a pool of
   real point lights follows the nearest ones. Each district crossfades
   its own fog, mist, rain, cloud cover and moon.
-- **The horde:** multi-jointed ghouls in five kinds (walker, runner, crawler,
-  bloater, brute) with their own gaits — the shamble, a flailing sprint,
-  hand-over-hand crawling — and hollow-cheeked skulls: black eye sockets with
-  burning pinpoints, a rotted-off nose, patchy scalps, torn-away skull,
-  gap-toothed jaws, a spine ridge, ribs and office ties,
-  a moonlit rim light and a hit flare on every letter. Killed ghouls burn
-  away from a noise front in glowing embers. Instanced blood droplets,
-  bouncing gibs, drying splatter decals, spark streaks, red mist and
-  muzzle smoke. The Chancellor wears a pinstriped tailcoat and monocle,
-  with a halo of gold coins in orbit.
+- **The horde:** the dead are sculpted at startup, not loaded. Simple volumes
+  melt into each other as a signed distance field, and surface nets wrap one
+  skin around the result: five body types with ribs, knuckles and sunken
+  cheeks, a jaw on its hinge, and clothes that are cut to fit and draped over
+  them. Shaders do the rest per ghoul, without a single texture seam: fraying
+  hems, holes, stripes and checks, settled blood, wounds that open down to the
+  ribs, a bullet hole for every letter, a moonlit rim, and a burn-away death.
+  A severed arm is cut out of the same mesh, sleeve and all.
+- **How the dead move:** heavily. Every joint is pulled towards a target pose
+  and takes its time, so nothing snaps. Feet are planted in the world and
+  solved with inverse kinematics; one leg lurches, the other drags, and the
+  pelvis hangs over whichever stands. Crawlers haul themselves along by hands
+  that keep their grip, bullets push, and the dead topple over backwards or
+  crumple onto their knees and face.
+- **Gore:** instanced blood droplets, bouncing gibs, drying splatter decals,
+  spark streaks, red mist and muzzle smoke.
 - **The sidearm:** a bevelled pistol with green tritium night sights and
   a glowing amber battery cell, reflecting a small generated environment
   map, plus a lock-on reticle around the current target.
-- **Frame rate:** instanced lamps and particles, merged zombie parts, and
-  an automatic resolution step-down if frames run long (`?fixedq`
+- **Frame rate:** instanced lamps and particles, bodies shared by all
+  ghouls of a build, with simpler ones further down the street, and an
+  automatic resolution step-down if frames run long (`?fixedq`
   disables it; `?debug` exposes the renderer for profiling).
 - **Gameplay flourishes:** typed dismemberment (each letter strips a part,
   the last pops the head; the boss loses his hat, arms, and jaw one phrase
