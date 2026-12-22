@@ -398,12 +398,13 @@ export function buildWorld(scene, sfx, renderer) {
   }
 
   // ---- drifting embers / motes that catch the bloom ----
+  // (never right in front of the camera: a single one would fill the screen)
   const EMBER_N = 130;
   const emberGeo = new THREE.BufferGeometry();
   const emberArr = new Float32Array(EMBER_N * 3);
   const embers = [];
   for (let i = 0; i < EMBER_N; i++) {
-    embers.push({ x: rand(-14, 14), y: rand(0.3, 6), z: rand(-40, 6), p: rand(0, 20), s: rand(0.1, 0.35) });
+    embers.push({ x: rand(-14, 14), y: rand(0.3, 6), z: rand(-46, -2.5), p: rand(0, 20), s: rand(0.1, 0.35) });
   }
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberArr, 3));
   const emberPts = new THREE.Points(emberGeo, new THREE.PointsMaterial({
