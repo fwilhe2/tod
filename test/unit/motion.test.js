@@ -99,6 +99,28 @@ test('doors, windows, balconies and shoulders are taken smoothly', () => {
   }
 });
 
+test('the living run smoothly, and get up again as something else', () => {
+  for (let n = 0; n < 4; n++) {
+    const z = ghoul('survivor', -30);
+    z.speed = z.pace = 2.5;
+    z.flee(-1.5);
+    let swing = 0, last = null;
+    const run = follow(z, 60 * 4, () => {
+      const q = z.corpse.bones.shoulder0.quaternion.clone();
+      if (last && z.stateT > 1) swing = Math.max(swing, q.angleTo(last) * DEG / DT);
+      last = q;
+    });
+    assert.ok(run.worst < 12, `${run.worst.toFixed(1)}° in one frame, ${run.where}`);
+    assert.ok(swing < 260, `arms at ${swing.toFixed(0)}° per second`);
+    const alive = z.corpse.flesh.color.clone();
+    z.caught();
+    const { worst, where } = follow(z, 60 * 6);
+    assert.ok(worst < 12, `${worst.toFixed(1)}° in one frame, ${where}`);
+    assert.equal(z.state, 'walk');
+    assert.ok(!z.isSurvivor && z.label.visible && !z.corpse.flesh.color.equals(alive));
+  }
+});
+
 test('shot on the balcony, it still comes down', () => {
   const z = ghoul('walker');
   z.beginDrop({ x: -12.4, y: 6.14, z: -20 }, false);

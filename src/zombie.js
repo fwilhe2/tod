@@ -17,6 +17,9 @@ const SHIRTS = [
 ];
 const TROUSERS = [0x4a4e58, 0x5a5040, 0x3a3e46, 0x646050, 0x44546e, 0x3c3630];
 const HAIR = [0x1a1612, 0x2a2018, 0x2e2a26, 0x3a332c, 0x14100c, 0x5a5048];
+// the living are easy to see, which is part of their problem
+const LIVING = [0xd8a888, 0xc89070, 0xe0b498, 0x8a5a3c, 0x6a4028];
+const COATS = [0xe8b018, 0xc83a30, 0x2a90c0, 0xe0dcd0, 0x3aa060];
 const TIES = [0x7a1420, 0x24386a, 0x3a5030, 0x6a5418];
 
 // soft contact shadow under the feet
@@ -73,6 +76,7 @@ const KIND_STYLE = {
   screamer: { eye: 0xe8d0ff, rim: 0xb890e0, accent: 'rgba(200,140,255,0.85)' },
   ghost: { eye: 0xa0f0ff, rim: 0x70c8ff, accent: 'rgba(130,220,255,0.6)' },
   riot: { eye: 0xff6a50, rim: 0x8098d0, accent: 'rgba(110,150,255,0.8)' },
+  survivor: { eye: 0x140a05, rim: 0xffe0c0, accent: 'rgba(120,255,150,0.95)' },
 };
 
 export class Zombie {
@@ -100,6 +104,8 @@ export class Zombie {
     this.scale = baseScale * (this.isBoss ? 1 : rand(0.92, 1.1));
     this.seed = rand(0, 100);
     this.damage = this.kind === 'brute' ? 2 : 1;
+    this.isSurvivor = this.kind === 'survivor'; // one of the living, for now
+    this.prey = null;    // hunting somebody other than the player
     this.crawl = this.kind === 'crawler';
     this.leg = opts.leg ?? 0;
     this.tough = !!opts.tough;
@@ -126,11 +132,12 @@ export class Zombie {
       : this.kind === 'brute' ? 'brute'
       : this.kind === 'screamer' ? 'gaunt'
       : this.kind === 'riot' ? 'normal'
+      : this.isSurvivor ? 'alive'
       : pick(['normal', 'normal', 'bloated', 'gaunt']);
 
     const style = KIND_STYLE[this.kind] ?? KIND_STYLE.walker;
     const bossRim = { gondolier: 0x4a90ff, chef: 0xff7020, chancellor: 0xc01818 }[this.boss];
-    const skinColor = opts.tint ?? ({ bloater: 0x8a9a5a, screamer: 0xa8a4a8, ghost: 0x9ab8c8 }[this.kind] ?? pick(SKIN));
+    const skinColor = opts.tint ?? ({ bloater: 0x8a9a5a, screamer: 0xa8a4a8, ghost: 0x9ab8c8, survivor: pick(LIVING) }[this.kind] ?? pick(SKIN));
     const rimC = bossRim ?? (this.special === 'coffee' ? 0xffb040 : style.rim);
     const rimK = this.isBoss ? 0.32 : { bloater: 0.3, ghost: 1.6 }[this.kind] ?? 0.22;
     this.rimC = rimC;
@@ -143,6 +150,7 @@ export class Zombie {
       blending: THREE.AdditiveBlending, depthWrite: false, opacity: this.isBoss ? 0.9 : 0.75,
     }));
     this.glowBase = this.glowMat.opacity;
+    if (this.isSurvivor) this.glowMat.opacity = 0;
     this.glare = 1;
 
     const g = new THREE.Group();
@@ -174,6 +182,7 @@ export class Zombie {
     if (this.kind === 'bloater') this.buildPustules();
     if (this.kind === 'riot') this.buildRiotGear();
     if (this.kind === 'ghost') this.thinOut();
+    if (this.isSurvivor) for (const i of [0, 1]) this.corpse.bones[`fingers${i}`].rotation.z = (i ? -1 : 1) * 1.1; // loose fists
     this.screams = this.kind === 'screamer' ? [15, 9] : []; // at these distances
     if (this.special === 'coffee') this.buildCup();
     this.buildShedQueue();
@@ -259,6 +268,13 @@ export class Zombie {
     if (this.kind === 'riot') {
       const uniform = { color: 0x1a2236, cuts: [-0.05, -0.05, -0.05], holes: 0.15, pattern: 'plain', buttons: 0, roughness: 0.7 };
       Object.assign(look, { shirt: { part: 'shirt', ...uniform }, trousers: { part: 'trousers', ...uniform }, shoes: { ...look.shoes, color: 0x0c0c10, cuts: [0, 0, 0] }, tie: null, hair: null });
+    }
+    if (this.isSurvivor) {
+      const whole = { cuts: [-0.12, -0.12, -0.12], holes: 0, buttons: 1, pattern: 'plain' };
+      Object.assign(look, {
+        wounds: [], bloody: 0, tie: null, hair: { color: pick([...HAIR, 0x6a3a1c, 0xb08850]), cut: 2 },
+        shirt: { part: 'shirt', color: pick(COATS), roughness: 0.6, ...whole }, trousers: { ...look.trousers, ...whole }, shoes: { ...look.shoes, cuts: [0, 0, 0] },
+      });
     }
     if (this.kind === 'runner') look.shoes = null; // ran out of them
     if (this.kind === 'bloater') look.shirt.part = 'crop';
@@ -654,6 +670,54 @@ export class Zombie {
     this.setState('drop');
   }
 
+  // ---------- the living ----------
+  // Runs for its life past the player, x metres to the side.
+  flee(x) {
+    this.lane = x;
+    this.setState('flee');
+  }
+
+  // somebody shouted: over here!
+  called() {
+    this.saved = true;
+    this.speed *= 1.6;
+    this.label.visible = false;
+  }
+
+  // Not fast enough. Goes down as one of the living and gets up as one of the
+  // others.
+  caught() {
+    this.isSurvivor = false;
+    this.kind = 'walker';
+    this.label.visible = false;
+    this.progress = 0;
+    this.diving = false;
+    this.heading = this.group.rotation.y;
+    this.drop = { lean: 0, go: 0.01, land: 0.8, up: 2.6, end: 4.9, from: this.group.position.clone() };
+    this.setState('drop');
+    this.turned = 0;
+  }
+
+  // the colour goes, the eyes light up
+  rot(dt) {
+    const before = this.turned;
+    this.turned = Math.min(1, before + dt / 2.4);
+    const { flesh } = this.corpse;
+    if (!before) {
+      this.wasSkin = flesh.color.clone();
+      this.deadSkin = new THREE.Color(pick(SKIN));
+      this.eyeBase.set(KIND_STYLE.walker.eye).multiplyScalar(2.8);
+      this.glowMat.color.set(KIND_STYLE.walker.eye);
+      this.corpse.wound(1.4, 0.07, 0.08);
+      this.corpse.wound(1.2, -0.05, 0.07);
+    }
+    const eyes = smooth(0.6, 1, this.turned);
+    flesh.color.lerpColors(this.wasSkin, this.deadSkin, this.turned);
+    flesh.userData.uniforms.bloody.value = this.turned;
+    this.eyeMat.color.copy(this.eyeBase).multiplyScalar(eyes);
+    this.glowMat.opacity = this.glowBase * eyes;
+  }
+
   // over somebody who is in the way. high: how far up that takes it
   vault(high) {
     this.leap = high;
@@ -715,17 +779,23 @@ export class Zombie {
     this.stateT += dt;
     const g = this.group;
     let event = null;
-    const toCam = new THREE.Vector3(camPos.x, 0, camPos.z).sub(new THREE.Vector3(g.position.x, 0, g.position.z));
+    if (this.prey && !(this.prey.state === 'flee' && !this.prey.saved)) { // lost it
+      this.prey = null;
+      this.speed = this.cruise ?? this.speed;
+    }
+    const goal = this.prey?.group.position ?? camPos;
+    const toCam = new THREE.Vector3(goal.x, 0, goal.z).sub(new THREE.Vector3(g.position.x, 0, g.position.z));
     const dist = toCam.length();
     toCam.normalize();
     const bearing = Math.atan2(toCam.x, toCam.z);
-    if (this.state === 'enter' || this.state === 'drop') this.turn = this.heading - bearing;
+    if (this.state === 'flee') this.heading = Math.atan2(camPos.x + this.lane - g.position.x, 6); // straight on, in its own lane
+    if (['enter', 'drop', 'flee'].includes(this.state)) this.turn = this.heading - bearing;
     else if (this.state !== 'dying') this.turn *= Math.exp(-dt * 1.9);
     g.rotation.y = bearing + this.turn;
     toCam.set(Math.sin(g.rotation.y), 0, Math.cos(g.rotation.y)); // it goes where it looks
 
     // the tag burns red when it's close enough to hurt
-    const danger = !this.isBoss && dist < 6.5 && this.state !== 'dying';
+    const danger = !this.isBoss && !this.isSurvivor && !this.prey && dist < 6.5 && this.state !== 'dying';
     if (danger !== this.wl.danger) {
       this.wl.danger = danger;
       this.wl.draw(this.progress, !!this.targeted);
@@ -773,6 +843,8 @@ export class Zombie {
       for (const m of this.hitMats) m.userData.hit.value = this.hitFlash * this.hitFlash;
     }
 
+    if (this.turned >= 0 && this.turned < 1 && this.stateT > 1) this.rot(dt);
+
     const forward = (v) => { g.position.x += toCam.x * v * dt; g.position.z += toCam.z * v * dt; };
     const p = this.stateT;
     switch (this.state) {
@@ -803,14 +875,20 @@ export class Zombie {
           const out = (this.diving ? 3.2 * p : over) + Math.max(0, q) * dir;
           g.position.x = from.x + Math.sin(this.heading) * out;
           g.position.z = from.z + Math.cos(this.heading) * (this.diving ? Math.max(0, out - 1.6) : out);
-          g.position.y = from.y - 5.5 * Math.max(0, q) ** 2;
+          g.position.y = Math.max(0, from.y - 5.5 * Math.max(0, q) ** 2);
         } else {
           if (p - dt < land) event = 'thud';
           g.position.y = 0;
           forward(1.1 * Math.exp(-(p - land) * 7));
         }
         this.pace = 0;
-        if (p >= end) this.setState('walk');
+        if (p >= end) { this.label.visible = true; this.setState('walk'); }
+        break;
+      }
+      case 'flee': {
+        this.pace += (this.speed - this.pace) * (1 - Math.exp(-dt * 4));
+        forward(this.pace);
+        if (g.position.z > camPos.z + 1.5) { this.dead = true; event = 'safe'; }
         break;
       }
       case 'vault': {
@@ -828,6 +906,7 @@ export class Zombie {
         // drift toward the middle of the street, plus a drunken sideways stagger
         g.position.x += (camPos.x - g.position.x) * 0.06 * dt;
         if (!this.crawl) g.position.x += Math.sin(this.t * 0.6 + this.seed) * (this.kind === 'runner' ? 0.45 : 0.22) * dt;
+        if (this.prey) { if (dist < 1.5) { event = 'catch'; this.setState('attack'); } break; }
         const reach = this.crawl ? 2.3 : this.kind === 'brute' ? 3.2 : this.kind === 'runner' ? 2.9 : 2.7;
         // without arms it has to get close enough to bite
         if (dist < (this.armless ? reach * 0.62 : reach)) this.setState('attack');
@@ -854,7 +933,7 @@ export class Zombie {
       case 'attack': {
         const q = p / (this.kind === 'brute' ? 1.35 : 1);
         if (!this.isBoss) forward(1.1 * smooth(0.25, 0.45, q)); // falls towards you
-        if (q >= 0.55) { this.pace = 0; event = 'strike'; }
+        if (q >= 0.55) { this.pace = 0; if (dist < 6 || this.isBoss) event = 'strike'; else this.setState('walk'); }
         break;
       }
       case 'knock': {

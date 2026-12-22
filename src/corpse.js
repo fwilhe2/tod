@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import { skinMaps, clothMaps, tex } from './textures.js';
 import { Sculpt, surface, lumps } from './sculpt.js';
 import { BONES, BONE_ID, BUILDS, FACES, jointsOf, createBones, sculptBody, headField, buildBody, buildHead, buildHard, buildEyes, lerp, smooth, shade } from './anatomy.js';
-import { buildShirt, buildTrousers, buildShoes, buildTie, buildHair, shirtField, drape } from './wardrobe.js';
+import { buildShirt, buildTrousers, buildShoes, buildTie, buildHair, buildHairdo, shirtField, drape } from './wardrobe.js';
 import { fleshMaterial, clothMaterial, rimmed, WOUNDS } from './surfaces.js';
 
 const maps = ({ albedo, normal }) => ({ map: tex(albedo, { srgb: true }), normalMap: tex(normal) });
 const SKIN_TEX = maps(skinMaps()), CLOTH_TEX = maps(clothMaps());
 
 // which faces go with which body
-export const FACES_OF = { normal: [0, 1, 2], gaunt: [1, 2], bloated: [0, 2], bloater: [2], brute: [0] };
-const HAIRCUTS = [{ length: 0.35, bald: 0.25 }, { length: 0.95, bald: 0.45 }];
+export const FACES_OF = { normal: [0, 1, 2], gaunt: [1, 2], bloated: [0, 2], bloater: [2], brute: [0], alive: [3] };
+const HAIRCUTS = [{ length: 0.35, bald: 0.25 }, { length: 0.95, bald: 0.45 }, { kempt: true }];
+const CUTS_OF = { brute: [], alive: [2] };
 
 const made = new Map();
 function once(key, make) {
@@ -34,7 +35,7 @@ const PARTS = {
   head: ({ b, J, clay }, coarse, face) => buildHead(b, J, headField(b, J, clay, FACES[face]), coarse),
   hard: ({ b, J }, _, face) => buildHard(b, J, FACES[face]),
   eyes: ({ b, J }, _, face) => buildEyes(b, J, FACES[face]),
-  hair: ({ b, J, clay }, _, face, cut) => buildHair(b, J, headField(b, J, clay, FACES[face]).at, HAIRCUTS[cut]),
+  hair: ({ b, J, clay }, _, face, cut) => (HAIRCUTS[cut].kempt ? buildHairdo : buildHair)(b, J, headField(b, J, clay, FACES[face]).at, HAIRCUTS[cut]),
   shirt: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse }),
   vest: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse, kind: 'vest' }),
   crop: ({ b, J, clay }, coarse) => buildShirt(b, J, clay, { coarse, length: -0.16 }),
@@ -57,10 +58,11 @@ export function chores() {
   for (const build of Object.keys(BUILDS)) {
     list.push(() => frameOf(build));
     if (build === 'normal') list.push(() => partOf(build, 'coat'));
-    for (const part of ['body', build === 'brute' ? 'vest' : build === 'bloater' ? 'crop' : 'shirt', 'trousers', 'shoes', 'tie']) both(build, part);
+    const top = { brute: 'vest', bloater: 'crop' }[build] ?? 'shirt';
+    for (const part of ['body', top, 'trousers', 'shoes', ...(build === 'alive' ? [] : ['tie'])]) both(build, part);
     for (const face of FACES_OF[build]) {
       for (const part of ['head', 'hard', 'eyes']) both(build, part, face);
-      if (build !== 'brute') HAIRCUTS.forEach((_, cut) => list.push(() => partOf(build, 'hair', face, cut)));
+      for (const cut of CUTS_OF[build] ?? [0, 1]) list.push(() => partOf(build, 'hair', face, cut));
     }
   }
   return list;

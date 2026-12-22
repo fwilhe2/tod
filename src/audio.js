@@ -391,6 +391,29 @@ export class Sfx {
     this.screaming = null;
   }
 
+  // somebody still alive. long: not for much longer
+  cry(long = false) {
+    if (!this.ctx) return;
+    const t = this.now(), dur = long ? 1.1 : 0.42;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(430, t);
+    o.frequency.exponentialRampToValueAtTime(long ? 880 : 690, t + 0.12);
+    o.frequency.exponentialRampToValueAtTime(long ? 300 : 470, t + dur);
+    this.env(g, t, long ? 0.3 : 0.2, 0.03, dur);
+    for (const [f, q] of [[900, 5], [1500, 7], [2900, 9]]) { // the shape of an open mouth
+      const band = this.ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = f;
+      band.Q.value = q;
+      o.connect(band).connect(g);
+    }
+    g.connect(this.master);
+    g.connect(this.verb);
+    o.start(t);
+    o.stop(t + dur + 0.3);
+  }
+
   hurt() {
     if (!this.ctx) return;
     const t = this.now();

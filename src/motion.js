@@ -24,6 +24,7 @@ const GAITS = {
   walker: { stride: [0.56, 0.42], air: 0.4, lift: 0.075, crouch: 0.035, sway: 0.62, limp: 0.45, surge: 0.4 },
   runner: { stride: [0.85, 0.55], air: 0.52, lift: 0.15, crouch: 0.07, sway: 0.3, limp: 0.12, surge: 0.12 },
   brute: { stride: [0.6, 0.55], air: 0.42, lift: 0.09, crouch: 0.05, sway: 0.75, limp: 0.12, surge: 0.35 },
+  survivor: { stride: [0.62, 0.5], air: 0.5, lift: 0.13, crouch: 0.05, sway: 0.2, limp: 0, surge: 0.05 },
   crawler: { stride: [0.42, 0.35], air: 0.42, lift: 0.07, limp: 0.1, surge: 0.55 },
 };
 
@@ -73,7 +74,7 @@ export class Motion {
     this.velocity = new THREE.Vector3();
     this.lastAt = z.group.position.clone();
     this.meanSurge = 1;
-    this.tilt = z.pose.headTilt;
+    this.tilt = z.isSurvivor ? 0.05 : z.pose.headTilt;
     this.nextTilt = rand(2, 6);
     const crawl = z.crawl;
     this.standing = crawl ? 0 : 1;     // how much the feet are bound to the ground
@@ -367,6 +368,7 @@ export class Motion {
     t.jaw = 0.32 + near * 0.12 + Math.sin(z.t * 0.9 + z.seed) * 0.06;
 
     switch (z.state) {
+      case 'flee': this.flee(t, ahead); look *= 0.5; hurry = { all: 1.2, a: 1.5, e: 1.5 }; break;
       case 'drop': hurry = this.tumble(t, p); break;
       case 'vault': this.vault(t, p); hurry = { all: 1.8, l: 2.2, k: 2.2, p: 1.4 }; break;
       case 'enter':
@@ -472,6 +474,18 @@ export class Motion {
     t.l0x = lerp(-0.1, -1.1, smooth(0.55, 1.15, p)); t.k0x = lerp(0.35, 1.5, smooth(0.55, 1.15, p));
     t.l1x = 0.1; t.k1x = 0.5;
     t.jaw = 0.6;
+  }
+
+  // The living run upright, elbows bent and close to the body.
+  flee(t, ahead) {
+    this.back(t, 0.26, 0);
+    t.cy -= t.by * 1.4;
+    const back = t.bx + t.sx + t.cx;
+    for (const i of [0, 1]) {
+      const s = i ? 1 : -1, swing = ahead * s;
+      Object.assign(t, { [`a${i}x`]: -back - 0.05 + swing * 0.75, [`a${i}y`]: 0, [`a${i}z`]: s * 0.16, [`e${i}x`]: -1.45 + swing * 0.3, [`e${i}y`]: -s * 0.35, [`w${i}x`]: 0, [`w${i}z`]: 0 });
+    }
+    t.jaw = 0.06 + Math.sin(this.z.t * 5) * 0.05; // out of breath
   }
 
   // Over the parapet or through the glass, down onto the street, and up again.

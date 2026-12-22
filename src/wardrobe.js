@@ -195,6 +195,31 @@ export function buildTie(b, J, body) {
 
 // Lank strands that run down the skull and then hang. Rigid: they belong to
 // the head. length 0..1; bald is the part of the scalp that has gone.
+// A head of hair that is still cared for: one solid shape over the skull, with
+// a hairline. In the space of the head bone, like buildHair.
+export function buildHairdo(b, J, skull) {
+  const H = headScale(b);
+  const at = (x, y, z) => skull(x * H + J.head[0], y * H + J.head[1], z * H + J.head[2]) / H;
+  // strands run from the parting down and back
+  const strand = (x, y, z) => lumps(Math.atan2(x, z + 0.03) * 16, y * 14 + z * 9, 3);
+  const line = (x, z) => lerp(-0.045, 0.142 - Math.abs(x) * 0.5, smooth(-0.01, 0.062, z));
+  const field = (x, y, z) => {
+    const thick = 0.014 + 0.012 * smooth(0.06, 0.17, y) + 0.006 * smooth(0.02, -0.08, z);
+    return Math.max(at(x, y, z) - thick - 0.0035 * strand(x, y, z), (line(x, z) - y) * 0.8);
+  };
+  const m = surface(field, { min: [-0.115, -0.07, -0.15], max: [0.115, 0.24, 0.13] }, 0.0085);
+  const color = [];
+  for (let i = 0; i < m.position.length; i += 3) {
+    const [x, y, z] = m.position.slice(i, i + 3);
+    color.push(...shade([1, 1, 1], 0.72 + 0.28 * strand(x * 1.6, y, z * 1.6)));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.position.map((v) => v * H), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(m.normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return g.setIndex(m.index);
+}
+
 export function buildHair(b, J, skull, { length = 0.5, count = 240, bald = 0.3 } = {}, random = Math.random) {
   const H = headScale(b), positions = [], normals = [], index = [], colors = [];
   const at = (x, y, z) => skull((x) * H + J.head[0], y * H + J.head[1], z * H + J.head[2]) / H;

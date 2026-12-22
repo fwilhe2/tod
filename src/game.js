@@ -92,6 +92,8 @@ export class Game {
     this.spawnTimer = 0;
     this.pickupsLeft = 0;
     this.pickupTimer = 0;
+    this.survivorsAt = []; // which ghouls of the wave are chasing one
+    this.turned = 0;     // survivors who joined the other side in this wave
     this.freezeT = 0;
     this.doubleT = 0;
 
@@ -107,7 +109,7 @@ export class Game {
     this.typeTime = 0;   // real seconds with something to type, for WPM
     this.coffees = 0;    // continues used
     this.nextLife = EXTRA_LIFE_EVERY;
-    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0 };
+    this.resetStageStats();
 
     this.boss = null;
     this.bossKind = null;
@@ -179,9 +181,9 @@ export class Game {
     return this.mode === 'daily' ? seededRandom(this.day, this.fightIdx, what, n) : Math.random;
   }
 
-  waveCount() { return Math.max(3, Math.round(this.fight.count * this.horde * this.dial.count)); }
+  waveCount() { return Math.max(3, Math.round(this.fight.count * this.horde * this.dial.count)) + this.turned; }
   waveSimult() { return Math.max(1, Math.min(MOST_AT_ONCE, Math.round(this.fight.simult * this.horde * this.dial.crowd))); }
-  ghouls() { return this.zombies.filter((z) => !z.isFloater); }
+  ghouls() { return this.zombies.filter((z) => !z.isFloater && !z.isSurvivor); }
   wordsInUse() { return this.zombies.filter((z) => z.state !== 'dying').map((z) => z.word); }
 
   // ---------------- state helpers ----------------
@@ -281,7 +283,7 @@ export class Game {
   }
 
   resetStageStats() {
-    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0 };
+    this.stage = { hits: 0, misses: 0, damage: 0, maxCombo: 0, saved: 0, lost: 0 };
   }
 
   startWave() {
@@ -291,6 +293,9 @@ export class Game {
     this.spawnTimer = 0.8;
     this.pickupsLeft = f.pickups;
     this.pickupTimer = rand(5, 10);
+    this.turned = 0;
+    const n = f.survivors ?? 0;
+    this.survivorsAt = Array.from({ length: n }, (_, k) => Math.round(((k + 1) * this.waveCount()) / (n + 1)));
     this.world?.setMood(f.mood);
     const st = STAGES[f.stage];
     this.hud.wavelabel.textContent = this.fightLabel();
@@ -338,6 +343,7 @@ export class Game {
 
   startBoss() {
     this.hideBanner();
+    for (const z of this.zombies.filter((o) => o.isSurvivor)) z.dead = true;
     const f = this.fight;
     this.bossKind = f.boss;
     const text = bossText(f.boss);
@@ -471,6 +477,7 @@ export class Game {
     const rows = [
       [this.tr('accuracy'), `${num(this.lang, acc * 100, 1)}%`, Math.round(acc * acc * 20000)],
       [this.tr('maxCombo'), `${s.maxCombo}`, s.maxCombo * 60],
+      ...(s.saved + s.lost ? [[this.tr('survivors'), `${s.saved}/${s.saved + s.lost}`, s.saved * 2500]] : []),
       [this.tr('noDamage'), s.damage === 0 ? this.tr('yes') : '—', s.damage === 0 ? 15000 : 0],
     ];
     const total = rows.reduce((n, r) => n + r[2], 0);
@@ -626,7 +633,7 @@ export class Game {
         let bd = Infinity;
         for (const c of this.zombies) {
           if (!this.targetable(c)) continue;
-          const d = c.group.position.distanceTo(this.camera.position);
+          const d = c.group.position.distanceTo(this.camera.position) * (c.isSurvivor ? 0.4 : 1);
           if (d < bd) { bd = d; z = c; }
         }
       }
@@ -733,7 +740,7 @@ export class Game {
   mustType() {
     if (this.state === 'boss') return true;
     if (!['playing', 'intro', 'volley'].includes(this.state)) return false;
-    return !!this.target || this.zombies.some((z) => !z.isPickup && this.targetable(z));
+    return !!this.target || this.zombies.some((z) => !z.isPickup && !z.isSurvivor && this.targetable(z));
   }
 
   typeCombat(ch) {
@@ -758,7 +765,8 @@ export class Game {
     if (z.word[z.progress] === ch) {
       z.progress++;
       this.keys.hit(ch);
-      this.registerHit(z, ch);
+      if (z.isSurvivor) this.countLetter(ch); // hold your fire
+      else this.registerHit(z, ch);
       z.drawLabel(true);
       if (z.progress >= z.word.length) this.killZombie(z);
     } else {
@@ -916,6 +924,7 @@ export class Game {
     if (this.grapple?.z === z) this.grapple.end(0);
     if (this.target === z) this.target = null;
     if (z.isPickup) { this.collectPickup(z); return; }
+    if (z.isSurvivor) { this.rescue(z); return; }
     if (z.isProjectile) { this.shootDown(z); return; }
     if (z.tough && !opts.blast && !opts.arc && this.cripple(z)) return;
     const head = z.headWorldPos(new THREE.Vector3());
@@ -957,6 +966,41 @@ export class Game {
     z.die();
     this.countKill();
     if (z.kind === 'bloater') this.explode(z, opts.chain ?? 0);
+  }
+
+  // called over in time, or nothing left behind them
+  rescue(z) {
+    if (z.saved) return;
+    z.called();
+    this.stage.saved++;
+    const pts = this.addScore(500), at = z.headWorldPos(new THREE.Vector3());
+    this.effects.popup(`+${pts}`, at, '#9dff8a', 'rgba(90,255,80,0.9)');
+    this.sfx.powerup();
+    // they have something for you
+    if (this.hp < MAX_HP && !this.dial.merciless) {
+      this.hp++;
+      this.sfx.heart();
+      this.shout(this.tr('saved'), 'good', '+1 ♥');
+    } else if (this.overdrive.give(0.5)) this.shout(this.tr('saved'), 'good', this.tr('spareBattery'));
+    else this.shout(this.tr('saved'), 'good', `+${this.addScore(1000)}`);
+    this.say('Thank you!', 'Danke!', { pitch: 1.4, rate: 1.15 });
+    this.updateHUD();
+  }
+
+  // Too late. The wave has one ghoul more now.
+  lose(z) {
+    this.stage.lost++;
+    this.turned++;
+    if (this.target === z) this.target = null;
+    const at = z.headWorldPos(new THREE.Vector3());
+    this.effects.gore(at, 26, 0.9);
+    this.effects.bloodPool(z.group.position);
+    this.sfx.bite();
+    this.sfx.cry(true);
+    this.shout(this.tr('lost'), 'bad', this.tr('lostSub'));
+    z.wl.accent = null;
+    z.caught();
+    z.rename(pickWord(this.fight.tier, this.wordsInUse()));
   }
 
   // It should have died, but it only lost a leg. It comes on with a new word.
@@ -1186,6 +1230,25 @@ export class Game {
     }
   }
 
+  // Somebody is still alive, and something is right behind them: one of the
+  // wave's own ghouls.
+  spawnSurvivor() {
+    const f = this.fight, dice = this.dice('ghoul', this.spawned), inUse = this.wordsInUse();
+    const word = pickWord(Math.min(2, f.tier), inUse, dice);
+    const x = this.camera.position.x - 3 + dice() * 5, far = this.baseZ - 29;
+    const s = new Zombie(word, x, far, 2.5, { kind: 'survivor' });
+    s.flee(-1.3 - dice() * 0.7);
+    const hunter = new Zombie(pickWord(f.tier - 1, [...inUse, word], dice), x, far - 4.6, 0, { kind: 'runner' });
+    hunter.prey = s;
+    hunter.cruise = KINDS.runner.speed * f.speed[0] * this.speed;
+    hunter.speed = hunter.pace = 2.5 + (3.1 * this.speed) / (3.6 + word.length * 0.42); // this much time to call them over
+    for (const z of [s, hunter]) { this.scene.add(z.group); this.zombies.push(z); }
+    this.spawned++;
+    this.sfx.cry();
+    this.say('Help me!', 'Hilfe!', { pitch: 1.7, rate: 1.2 });
+    this.shout(this.tr('survivor'), 'good', this.tr('survivorSub'));
+  }
+
   spawnPickup() {
     const dice = this.dice('pickup', this.pickupsLeft);
     const types = Object.keys(PICKUPS);
@@ -1210,7 +1273,7 @@ export class Game {
   // head of whatever we're shooting at, in camera space (null when nothing locked)
   aimLocal(cam) {
     let z = this.state === 'boss' ? this.boss : this.target;
-    if (!z || z.dead || z.state === 'dying') return null;
+    if (!z || z.isSurvivor || z.dead || z.state === 'dying') return null;
     return cam.worldToLocal(z.headWorldPos(new THREE.Vector3()));
   }
 
@@ -1268,8 +1331,8 @@ export class Game {
       else if (['playing', 'intro', 'advance'].includes(this.state)) {
         danger = 1;
         let nearest = Infinity;
-        for (const z of this.zombies) {
-          if (z.state === 'dying' || z.isFloater) continue;
+        for (const z of this.ghouls()) {
+          if (z.state === 'dying') continue;
           nearest = Math.min(nearest, z.group.position.distanceTo(this.camera.position));
         }
         if (nearest < 7) danger = 3;
@@ -1299,12 +1362,12 @@ export class Game {
         this.updateZombies(dt);
         break;
       case 'playing': {
-        const alive = this.zombies.filter((z) => z.state !== 'dying' && !z.isFloater).length;
+        const alive = this.ghouls().filter((z) => z.state !== 'dying').length;
         if (!this.grapple) this.spawnTimer -= dt;
         // nobody left to shoot at: send the next one in early
         if (alive === 0 && this.spawned > 0) this.spawnTimer = Math.min(this.spawnTimer, 0.35);
-        if (this.spawned < this.waveCount() && alive < this.waveSimult() && this.spawnTimer <= 0) {
-          this.spawnZombie();
+        if (this.spawned < this.waveCount() - this.turned && alive < this.waveSimult() && this.spawnTimer <= 0) {
+          if (this.survivorsAt.includes(this.spawned)) this.spawnSurvivor(); else this.spawnZombie();
           this.spawnTimer = rand(1.0, 1.9, this.dice('pause', this.spawned)) / this.speed / Math.max(1, this.dial.crowd);
         }
         this.pickupTimer -= dt;
@@ -1459,7 +1522,7 @@ export class Game {
     if (this.post) this.post.volt = this.overdrive.glow;
     this.gun.update(dt, this.time);
 
-    this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple ? null : this.target, cam.position);
+    this.reticle.update(dt, this.time, this.state === 'boss' ? this.boss : this.grapple || this.target?.isSurvivor ? null : this.target, cam.position);
 
     // keep word labels legible at distance
     for (const z of this.zombies) {
@@ -1510,6 +1573,8 @@ export class Game {
       }
       if (ev === 'scream') { this.sfx.scream(); this.shakeT = Math.max(this.shakeT, 0.3); }
       if (ev === 'wave') this.effects.ring(z.headWorldPos(new THREE.Vector3()), 0xc090ff);
+      if (ev === 'catch' && z.prey) this.lose(z.prey);
+      if (ev === 'safe') this.rescue(z); // whoever was behind them is not any more
       if (ev === 'bang') { this.sfx.bang(); this.world?.ways.rattle(z.way); }
       if (ev === 'burst') {
         this.sfx.burst();

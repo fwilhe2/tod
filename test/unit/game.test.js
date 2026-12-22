@@ -328,6 +328,71 @@ test('they come through doors, windows and off balconies, and all can be shot', 
   assert.ok(first && second && first !== second);
 });
 
+// somebody alive, with something behind them
+function rescueMission() {
+  const g = newGame({ settings: { mode: 'endless' } });
+  g.startGame();
+  g.fightIdx = 1;
+  g.startWave();
+  stepUntil(g, 'playing');
+  onlyGhoul(g, 'x').dead = true;
+  g.spawned = g.waveCount() - 2;
+  g.killed = g.waveCount() - 2;
+  g.pickupsLeft = 0;
+  g.spawnSurvivor();
+  g.spawned = g.waveCount(); // nobody else
+  const [survivor, hunter] = g.zombies.slice(-2);
+  return { g, survivor, hunter };
+}
+
+test('a survivor who is called in time gets away and gives you something', () => {
+  const { g, survivor, hunter } = rescueMission();
+  let shots = 0;
+  g.gun.fire = () => { shots++; };
+  g.hp = 3;
+  step(g, 0.5);
+  const killed = g.killed;
+  type(g, survivor.word);
+  assert.equal(shots, 0, 'nobody shoots at them');
+  assert.equal(g.hp, 4);
+  assert.equal(g.stage.saved, 1);
+  assert.equal(g.killed, killed);
+  step(g, 0.2);
+  assert.equal(hunter.prey, null);
+  step(g, 8);
+  assert.ok(!g.zombies.includes(survivor), 'gone past you');
+  assert.equal(g.stage.saved, 1, 'and counted once');
+});
+
+test('a survivor nobody calls becomes one more ghoul', () => {
+  const { g, survivor, hunter } = rescueMission();
+  const count = g.waveCount();
+  for (let t = 0; t < 12 * 30 && survivor.isSurvivor; t++) step(g, 1 / 30);
+  assert.ok(!survivor.isSurvivor);
+  assert.equal(g.stage.lost, 1);
+  assert.equal(g.waveCount(), count + 1);
+  assert.ok(!g.targetable(survivor), 'still on the ground');
+  g.killZombie(hunter);
+  g.killed = g.waveCount() - 1;
+  step(g, 5);
+  assert.equal(g.state, 'playing', 'the wave is not over yet');
+  assert.ok(g.targetable(survivor));
+  g.hp = 5;
+  type(g, survivor.word);
+  assert.equal(g.state, 'advance');
+});
+
+test('with the hunter dead, a survivor makes it on their own, whatever explodes', () => {
+  const { g, survivor, hunter } = rescueMission();
+  step(g, 1);
+  g.killZombie(hunter);
+  g.explode(hunter, 0);
+  g.killed = 0;
+  step(g, 14);
+  assert.equal(g.stage.saved, 1);
+  assert.ok(!g.zombies.includes(survivor));
+});
+
 test('a runner goes over whoever is in its way', () => {
   const g = newGame();
   startPlaying(g);

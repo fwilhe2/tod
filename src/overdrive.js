@@ -33,6 +33,13 @@ export class Overdrive {
     }
   }
 
+  // somebody hands you a charged one; false if there is no use for it
+  give(share) {
+    if (this.active || this.charge >= 1) return false;
+    this.charge = Math.min(0.999, this.charge + share); // the last bit is up to you
+    return true;
+  }
+
   discharge() {
     if (!this.ready) return;
     const { game } = this;

@@ -24,6 +24,7 @@ const NORMAL = {
   belly: 0, bellyOut: 0, ribs: 0.3, neck: 1, head: 1,
 };
 export const BUILDS = {
+  alive: { ...NORMAL, shoulders: 0.97, hips: 1.03, waist: 0.98, belly: 0.03, bellyOut: 0, ribs: 0, arms: 1.05, legs: 1.05, neck: 1.02, alive: 1 },
   normal: NORMAL,
   gaunt: { ...NORMAL, shoulders: 0.95, chest: 0.88, waist: 0.74, hips: 0.86, arms: 0.78, legs: 0.78, ribs: 1, neck: 0.82, armLength: 1.05 },
   bloated: { ...NORMAL, shoulders: 1.04, chest: 1.1, waist: 1.2, hips: 1.14, arms: 1.16, legs: 1.14, belly: 0.17, bellyOut: 0.07, ribs: 0, neck: 1.25, head: 1.03 },
@@ -237,8 +238,10 @@ function sculptHead(face) {
   }
   // deep eye sockets, hollow temples and cheeks
   skull.carve([0.031, 0.068, 0.086], [0.021, 0.0185, 0.03], 0.01);
-  skull.carve([0.088, 0.1, 0.038], [0.02, 0.034, 0.034], 0.02);
-  skull.carve([0.07, 0.012, 0.05], [0.019 + face.hollow * 0.006, 0.022, 0.026], 0.018);
+  if (!face.alive) {
+    skull.carve([0.088, 0.1, 0.038], [0.02, 0.034, 0.034], 0.02);
+    skull.carve([0.07, 0.012, 0.05], [0.019 + face.hollow * 0.006, 0.022, 0.026], 0.018);
+  }
   skull.cone([0.017, 0.0775, 0.0735], [0.046, 0.0745, 0.0605], 0.0052, 0.005, 0.005); // drooping upper lid
   skull.cone([0.018, 0.057, 0.0715], [0.045, 0.0585, 0.0595], 0.0042, 0.0042, 0.006); // the bag below
   // ears
@@ -257,6 +260,10 @@ function sculptHead(face) {
   // what is left of the cheek, stretched between the jaws
   cheek.cone([0.053, 0.03, 0.036], dropJaw([0.045, -0.038, 0.034]), 0.0075, 0.0075, 0);
   cheek.cone([0.056, 0.03, 0.02], dropJaw([0.052, -0.03, 0.018]), 0.01, 0.01, 0.02);
+  if (face.alive) { // or all of it
+    cheek.ball([0.04, 0.012, 0.047], [0.022, 0.026, 0.022], 0.02);
+    cheek.cone([0.042, 0.004, 0.05], dropJaw([0.036, -0.03, 0.055]), 0.012, 0.012, 0.015);
+  }
   return { skull, jaw, cheek };
 }
 
@@ -353,6 +360,7 @@ const PALE = [1, 1, 1];
 const LIVID = [0.62, 0.5, 0.56];   // where the blood settled
 const BRUISE = [0.42, 0.34, 0.42];
 const RAW = [0.42, 0.1, 0.08];     // gums, lips, inside of the mouth
+const FLUSH = [1, 0.72, 0.66], LIPS = [0.72, 0.36, 0.34];
 const NAIL = [0.16, 0.13, 0.1];
 
 // torn: the side whose cheek is gone
@@ -360,6 +368,7 @@ export const FACES = [
   { nose: 1, hollow: 0.3 },
   { nose: 0, hollow: 1, torn: 1 },
   { nose: 0.4, hollow: 0.8, torn: -1 },
+  { nose: 0.8, hollow: 0, alive: 1 }, // for those who still have it
 ];
 export const headScale = (b) => b.head * 1.06; // a touch large: faces have to read in the dark
 
@@ -386,7 +395,7 @@ export function buildBody(b, J, body, coarse = 1) {
     bones: byBone,
     paint: (p, n) => {
       const armOut = smooth(J.elbow1[0], J.hand1[0], Math.abs(p[0]));
-      return { color: shade(livor(J, p), lerp(0.35, 1, crease(body, p, n, 0.12))), gore: 0.12 + 0.35 * smooth(1.1, 1.45, p[1] - J.up) * smooth(0, 0.08, p[2]) + 0.3 * armOut };
+      return b.alive ? { color: shade(PALE, lerp(0.4, 1, crease(body, p, n, 0.12))), gore: 0 } : { color: shade(livor(J, p), lerp(0.35, 1, crease(body, p, n, 0.12))), gore: 0.12 + 0.35 * smooth(1.1, 1.45, p[1] - J.up) * smooth(0, 0.08, p[2]) + 0.3 * armOut };
     },
   });
 
@@ -411,6 +420,7 @@ export function buildBody(b, J, body, coarse = 1) {
       },
       paint: (p, n) => {
         const tip = tipOf(p), q = [Math.abs(p[0]), p[1], p[2]], m = [mirror ? -n[0] : n[0], n[1], n[2]];
+        if (b.alive) return { color: shade(tint(PALE, FLUSH, 0.5 * smooth(0.1, 0.17, tip)), lerp(0.4, 1, crease(handField, q, m, 0.03))), gore: 0 };
         const base = tint(tint(PALE, LIVID, 0.6), BRUISE, smooth(0.08, 0.16, tip));
         return { color: shade(tint(base, NAIL, smooth(0.168, 0.178, tip)), lerp(0.35, 1, crease(handField, q, m, 0.03))), gore: 0.45 + smooth(0.05, 0.15, tip) * 0.4 };
       },
@@ -451,7 +461,7 @@ export function headField(b, J, body, face) {
     if (d > -0.03 && !(face.torn && x * face.torn > 0)) d = melt(d, cheek.at(ax, y, z), 0.012);
     if (Math.abs(d) < 0.03) {
       // the mouth: a pocket between the jaws, open to the front
-      const mx = x / 0.03, my = (y + 0.014 + (z - 0.07) * 0.18) / 0.0185, mz = (z - 0.058) / 0.052;
+      const mx = x / (face.alive ? 0.022 : 0.03), my = (y + 0.014 + (z - 0.07) * 0.18) / (face.alive ? 0.0065 : 0.0185), mz = (z - 0.058) / 0.052;
       d = Math.max(d, (1 - Math.sqrt(mx * mx + my * my + mz * mz)) * 0.0185);
       d -= 0.0014 * lumps(x * 60, y * 60, z * 60) + 0.002 * lumps(x * 24 + 5, y * 24, z * 24);
     }
@@ -459,10 +469,10 @@ export function headField(b, J, body, face) {
   };
   // how much closer a point is to the jaw than to the skull, in head units
   const jawness = (x, y, z) => skull.at(Math.abs(x), y, z) - jaw.at(Math.abs(x), y, z);
-  return { at, jawness };
+  return { at, jawness, alive: !!face.alive };
 }
 
-export function buildHead(b, J, { at: headAt, jawness }, coarse = 1) {
+export function buildHead(b, J, { at: headAt, jawness, alive }, coarse = 1) {
   const skin = new Skin({ gore: 1 }), collar = collarOf(J), H = headScale(b);
   const [hx, hy, hz] = J.head;
   const local = (x, y, z) => [(x - hx) / H, (y - hy) / H, (z - hz) / H];
@@ -480,6 +490,11 @@ export function buildHead(b, J, { at: headAt, jawness }, coarse = 1) {
       const lips = 1 - smooth(0.95, 1.3, Math.hypot(x / 0.032, (y + 0.014 + (z - 0.07) * 0.18) / 0.0215, (z - 0.058) / 0.055));
       const inside = smooth(0.078, 0.052, z) * lips;
       const onNeck = smooth(-0.03, -0.09, y);
+      if (alive) {
+        const blush = 1 - smooth(0.6, 1.5, Math.hypot((ax - 0.045) / 0.022, (y - 0.02) / 0.02));
+        const warm = tint(tint(PALE, FLUSH, blush * 0.6), LIPS, lips);
+        return { color: shade(tint(warm, BRUISE, socket * 0.25), (1 - inside * 0.9) * lerp(0.5, 1, crease(headAt, p, n, lerp(0.035, 0.12, onNeck)))), gore: 0 };
+      }
       let col = tint(tint(PALE, LIVID, 0.3 + 0.4 * lumps(x * 30, y * 30, z * 30)), livor(J, p), onNeck);
       col = tint(col, BRUISE, socket * 1.1);
       col = tint(col, RAW, lips * 1.2);
@@ -511,10 +526,10 @@ export function buildHard(b, J, face, random = Math.random) {
   for (const upper of [true, false]) {
     const n = upper ? 10 : 9;
     for (let i = 0; i < n; i++) {
-      if (random() < 0.14) continue;
+      if (!face.alive && random() < 0.14) continue;
       const a = ((i + 0.5) / n - 0.5) * 2.5; // around the dental arch
       const canine = Math.abs(Math.abs(a) - 0.62) < 0.15;
-      const h = (canine ? 0.0155 : 0.0125) * (0.8 + random() * 0.4);
+      const h = face.alive ? 0.006 : (canine ? 0.0155 : 0.0125) * (0.8 + random() * 0.4);
       // broken incisors, pointed canines; the root is up
       const g = new THREE.CylinderGeometry(0.0036, canine ? 0.001 : 0.0032 - random() * 0.0012, h, 5, 1).scale(1, 1, 0.7);
       if (!upper) g.rotateX(Math.PI);
@@ -542,7 +557,8 @@ export function buildEyes(b, J, face) {
   const skin = new Skin({}), H = headScale(b);
   for (const s of [-1, 1]) {
     if (s === face.blind) continue;
-    const g = new THREE.SphereGeometry(0.005, 10, 6).scale(1, 1, 0.45).scale(H, H, H);
+    const wide = face.alive ? 1.5 : 1; // an iris, not just a point of light
+    const g = new THREE.SphereGeometry(0.005, 10, 6).scale(wide, wide, 0.45).scale(H, H, H);
     rigid(skin, g.translate(s * EYE.x * H, J.head[1] + EYE.y * H, J.head[2] + (EYE.z + EYE.r - 0.001) * H), 'head', PALE);
   }
   return skin.geometry();
