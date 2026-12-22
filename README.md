@@ -45,9 +45,12 @@ districts each**, and put down a giant at the end of every stage:
   runs out, and shoot down everything it throws at you in between.
 - **Three endings**, decided by how you answer the Chancellor's final
   question — truthfully, greedily, or strangely.
-- **START AT** on the title screen skips ahead to a later stage.
-- `Esc` pauses, and so does switching to another window. `Enter` confirms / continues (continues cost coffee — you have
-  nine seconds to decide).
+- **MODE** on the title screen:
+  - **Campaign** — the three stages. **START AT** skips ahead to a later one.
+  - **Endless** — district after district, faster and with longer words every
+    lap, until you drop. No continues.
+- `Esc` pauses, and so does switching to another window. `Enter` confirms /
+  continues (continues cost coffee — you have nine seconds to decide).
 
 Scoring: 10 points per letter with a combo multiplier (up to x8) every
 10-streak, kill bonuses by word length, **PERFECT** bonuses for long words

@@ -537,6 +537,7 @@ export function buildWorld(scene, sfx, renderer) {
         if (m.position.x > 14) m.position.x = -14;
         if (m.position.x < -14) m.position.x = 14;
         if (m.position.z > camPos.z + 12) m.position.z -= 440;
+        if (m.position.z < camPos.z - 440) m.position.z += 440; // the rail started over
       }
 
       // embers spiral upward

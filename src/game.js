@@ -5,11 +5,13 @@ import { Fx } from './fx.js';
 import { pickWord, practiseLetters, bossText, question, endings, TYPEABLE } from './words.js';
 import { tr, num } from './strings.js';
 import { KeyStats, loadKeys, saveKeys, practiceWeights } from './keys.js';
-import { STAGES, FIGHTS, KINDS, PICKUPS } from './levels.js';
-import { Attract, loadSettings, loadScores } from './attract.js';
+import { STAGES, KINDS, PICKUPS } from './levels.js';
+import { createRoute } from './modes.js';
+import { Attract, loadSettings, loadScores, modeLabel } from './attract.js';
 import { Announcer } from './announcer.js';
 
 const ADVANCE_DIST = 26;
+const RAIL_END = -330; // the street is 440 long, keep some of it ahead
 const MAX_HP = 5;
 const EXTRA_LIFE_EVERY = 30000;
 const COMBO_SHOUTS = [
@@ -99,6 +101,8 @@ export class Game {
     this.advanceFrom = 0;
     this.shakeT = 0;
 
+    this.mode = 'campaign';
+    this.route = createRoute('campaign');
     this.fightIdx = 0;
     this.spawned = 0;
     this.killed = 0;
@@ -168,7 +172,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
   }
 
-  get fight() { return FIGHTS[this.fightIdx]; }
+  get fight() { return this.route.fight(this.fightIdx); }
   get lang() { return this.settings.lang; }
   tr(key, ...args) { return tr(this.lang, key, ...args); }
   // Hand the visual settings to everything that flashes or shakes. main.js
@@ -246,8 +250,10 @@ export class Game {
   startGame() {
     this.clearField();
     this.baseZ = 0;
-    const stage = this.demo ? 0 : this.settings.startStage;
-    this.fightIdx = FIGHTS.findIndex((f) => f.stage === stage);
+    this.mode = this.demo ? 'campaign' : this.settings.mode;
+    this.route = createRoute(this.mode, { startStage: this.demo ? 0 : this.settings.startStage });
+    this.fightIdx = this.route.start;
+    $('blackout').classList.remove('on');
     this.hp = MAX_HP;
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
     this.hits = 0; this.misses = 0; this.typeTime = 0; this.coffees = 0;
@@ -258,7 +264,7 @@ export class Game {
     this.usedPhrases = [];
     this.slowmo = 0;
     this.resetStageStats();
-    this.hiScore = loadScores()[0]?.score ?? 0;
+    this.hiScore = loadScores(this.mode)[0]?.score ?? 0;
     this.showScreen(null);
     this.announcer.clear();
     this.sfx.setMode('game');
@@ -283,8 +289,10 @@ export class Game {
     this.pickupTimer = rand(5, 10);
     this.world?.setMood(f.mood);
     const st = STAGES[f.stage];
-    this.hud.wavelabel.textContent = `${st.name[this.lang]} ${f.stage + 1}-${f.area + 1}`;
-    if (f.area === 0) {
+    this.hud.wavelabel.textContent = this.fightLabel();
+    if (this.mode === 'endless') {
+      this.banner(this.tr('wave', this.fightIdx + 1), f.sub[this.lang], this.fightIdx === 0 ? this.modeLabel() : '');
+    } else if (f.area === 0) {
       this.banner(st.name[this.lang], f.sub[this.lang], this.tr('stage', f.stage + 1));
       this.say(`Stage ${NUMBERS.en[f.stage]}`, `Level ${NUMBERS.de[f.stage]}`);
     } else {
@@ -294,11 +302,20 @@ export class Game {
     this.setState('intro');
   }
 
+  modeLabel() { return modeLabel(this.lang, this.mode); }
+
+  // where on the rail we are, for the HUD
+  fightLabel() {
+    const f = this.fight;
+    if (this.mode === 'endless') return `${this.modeLabel()} ${this.fightIdx + 1}`;
+    return `${STAGES[f.stage].name[this.lang]} ${f.stage + 1}-${f.type === 'boss' ? 'BOSS' : f.area + 1}`;
+  }
+
   waveCleared() {
     this.hideBanner();
     for (const z of this.zombies) if (z.isPickup) z.die(); // unclaimed power-ups fizzle
     this.advanceFrom = this.baseZ;
-    const next = FIGHTS[this.fightIdx + 1];
+    const next = this.route.fight(this.fightIdx + 1);
     if (next?.type === 'boss') {
       const b = bossText(next.boss);
       this.banner(this.tr('warning'), `${b.name} &mdash; ${b.title}`, '', true);
@@ -331,7 +348,7 @@ export class Game {
     this.hud.bossname.innerHTML = `${text.name} &mdash; "${text.title}"`;
     this.hud.bosshp.style.width = '100%';
     this.hud.phrasebox.style.display = 'block';
-    this.hud.wavelabel.textContent = `${STAGES[f.stage].name[this.lang]} ${f.stage + 1}-BOSS`;
+    this.hud.wavelabel.textContent = this.fightLabel();
     this.world?.setMood(f.mood);
     this.sfx.bossRoar();
     this.shakeT = 0.6;
@@ -489,7 +506,7 @@ export class Game {
     // make sure the whole bonus landed even if the count was skipped
     if (this.tally.counted < this.tally.total) { this.score += this.tally.total - this.tally.counted; this.tally.counted = this.tally.total; }
     this.checkExtraLife();
-    if (!FIGHTS[this.fightIdx + 1]) { this.showEnding(); return; } // that was the last one
+    if (!this.route.fight(this.fightIdx + 1)) { this.showEnding(); return; } // that was the last one
     this.showScreen(null);
     this.resetStageStats();
     this.advanceFrom = this.baseZ;
@@ -501,6 +518,8 @@ export class Game {
     const acc = this.hits + this.misses > 0 ? (100 * this.hits) / (this.hits + this.misses) : 100;
     const minutes = Math.max(this.typeTime / 60, 0.01);
     const wpm = Math.round(this.hits / 5 / minutes);
+    $('r-mode').textContent = this.mode === 'endless'
+      ? `${this.modeLabel()} — ${this.tr('wave', this.fightIdx + 1)}` : this.modeLabel();
     $('r-score').textContent = num(this.lang, this.score);
     $('r-acc').textContent = num(this.lang, acc, 1) + '%';
     $('r-combo').textContent = this.maxCombo;
@@ -564,10 +583,12 @@ export class Game {
 
   gameOver() {
     this.hud.typebar.innerHTML = '';
-    $('countdown').textContent = '9';
+    const again = this.route.continues;
+    $('countdown').textContent = again ? '9' : '';
+    $('gameover-hint').textContent = again ? this.tr('continueHint') : this.tr('pressEnter');
     this.showScreen('gameover');
     this.setState('gameover');
-    this.say('Game over. Continue?', 'Game over. Weiterspielen?', { pitch: 0.1, rate: 0.7 });
+    this.say(again ? 'Game over. Continue?' : 'Game over.', again ? 'Game over. Weiterspielen?' : 'Game over.', { pitch: 0.1, rate: 0.7 });
   }
 
   // ---------------- attract mode ----------------
@@ -654,7 +675,7 @@ export class Game {
     if (this.state === 'initials') { this.typeInitials(e); return; }
 
     if (e.key === 'Enter') {
-      if (this.state === 'gameover') this.continueGame();
+      if (this.state === 'gameover') { if (this.route.continues) this.continueGame(); else this.showResults(); }
       else if (this.state === 'ending') this.showResults();
       else if (this.state === 'results') this.leaveResults();
       else if (this.state === 'tally') this.leaveTally();
@@ -1347,7 +1368,11 @@ export class Game {
       case 'advance': {
         this.baseZ = this.advanceFrom - Math.min(this.stateT / 3.2, 1) * ADVANCE_DIST;
         this.updateZombies(dt);
+        // endless mode walks off the end of the street: fade out, start over
+        const startOver = this.advanceFrom - ADVANCE_DIST < RAIL_END;
+        if (startOver && this.stateT > 2.6) $('blackout').classList.add('on');
         if (this.stateT >= 3.4) {
+          if (startOver) { this.baseZ = 0; $('blackout').classList.remove('on'); }
           this.fightIdx++;
           this.startWave();
         }
@@ -1409,6 +1434,10 @@ export class Game {
         break;
       case 'gameover': {
         this.updateZombies(dt, true); // keep shambling, no strikes
+        if (!this.route.continues) {
+          if (this.stateT > 5) this.showResults();
+          break;
+        }
         const n = Math.max(0, 9 - Math.floor(this.stateT));
         const el = $('countdown');
         if (el.textContent !== String(n)) { el.textContent = String(n); if (!this.demo) this.sfx.tick(); }

@@ -3,6 +3,7 @@
 // scores / how-to pages before the machine plays a demo by itself.
 import { LANGS, LANG_ORDER, THEME_ORDER, themeLabel, wordCount, configureWords } from './words.js';
 import { KINDS, PICKUPS, STAGES } from './levels.js';
+import { MODE_ORDER } from './modes.js';
 import { tr, num, translatePage } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,25 +36,30 @@ const BOOT_LINES = [
 export function loadSettings() {
   // people who told their system to hold still get the calm version unasked
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const s = { startStage: 0, speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
+  const s = { mode: 'campaign', startStage: 0, speed: 1, horde: 1, lang: 'en', theme: 'horror', umlauts: true, crt: true, calm, voice: true, volume: 1 };
   try { Object.assign(s, JSON.parse(localStorage.getItem('tod-settings') || '{}')); } catch { /* defaults */ }
   if (!LANGS[s.lang]) s.lang = 'en';
   if (!THEME_ORDER.includes(s.theme)) s.theme = 'horror';
+  if (!MODE_ORDER.includes(s.mode)) s.mode = 'campaign';
   if (!STAGES[s.startStage]) s.startStage = 0;
   if (!(s.volume >= 0 && s.volume <= 1)) s.volume = 1;
   return s;
 }
 
-export function loadScores() {
+// every mode has its own table; the campaign's keeps its original name
+const scoreKey = (mode) => (mode === 'campaign' ? 'tod-scores' : `tod-scores-${mode}`);
+const DEFAULT_SCALE = { campaign: 1, endless: 0.4 };
+
+export function loadScores(mode = 'campaign') {
   try {
-    const s = JSON.parse(localStorage.getItem('tod-scores') || 'null');
+    const s = JSON.parse(localStorage.getItem(scoreKey(mode)) || 'null');
     if (Array.isArray(s) && s.length) return s.slice(0, 10);
   } catch { /* fresh table */ }
-  return DEFAULT_SCORES.map((e) => ({ ...e }));
+  return DEFAULT_SCORES.map((e) => ({ ...e, score: e.score * DEFAULT_SCALE[mode] }));
 }
 
-export function saveScores(list) {
-  try { localStorage.setItem('tod-scores', JSON.stringify(list.slice(0, 10))); } catch { /* private mode */ }
+export function saveScores(list, mode = 'campaign') {
+  try { localStorage.setItem(scoreKey(mode), JSON.stringify(list.slice(0, 10))); } catch { /* private mode */ }
 }
 
 export class Attract {
@@ -70,7 +76,8 @@ export class Attract {
     this.slammed = false;
     const onOff = (v) => (v ? this.tr('on') : this.tr('off'));
     this.rows = [
-      { key: 'startStage', label: 'setStart', fmt: (v) => this.tr('stage', v + 1), step: (v, d) => cycle([...STAGES.keys()], v, d) },
+      { key: 'mode', label: 'setMode', fmt: (v) => modeLabel(this.game.settings.lang, v), step: (v, d) => cycle(MODE_ORDER, v, d) },
+      { key: 'startStage', label: 'setStart', hide: () => this.game.settings.mode !== 'campaign', fmt: (v) => this.tr('stage', v + 1), step: (v, d) => cycle([...STAGES.keys()], v, d) },
       { key: 'speed', label: 'setSpeed', fmt: (v) => Math.round(v * 100) + '%',
         step: (v, d) => Math.min(2, Math.max(0.5, Math.round((v + d * 0.25) * 4) / 4)) },
       { key: 'horde', label: 'setHorde', fmt: (v) => Math.round(v * 100) + '%',
@@ -85,8 +92,6 @@ export class Attract {
       { key: 'voice', label: 'setVoice', fmt: onOff, step: (v) => !v },
     ];
     this.applySettings();
-    this.drawRoster();
-    this.drawScores();
     this.enter('boot');
   }
 
@@ -107,6 +112,7 @@ export class Attract {
     try { localStorage.setItem('tod-settings', JSON.stringify(s)); } catch { /* private mode */ }
     this.drawSettings();
     this.drawRoster();
+    this.drawScores();
     $('howto-text').innerHTML = LANGS[s.lang].howto
       + '<br/><br/>' + Object.entries(PICKUPS).map(([, p]) => `<b style="color:${p.css}">&#9632;</b> ${p[s.lang]}`).join('<br/>')
       + `<br/><br/><b>ESC</b> ${this.tr('keyPause')} &nbsp; <b>ENTER</b> ${this.tr('keyContinue')} &nbsp; <b>BACKSPACE</b> ${this.tr('keyDrop')}`;
@@ -135,6 +141,7 @@ export class Attract {
     const r = this.visibleRows()[this.sel];
     const s = this.game.settings;
     s[r.key] = r.step(s[r.key], d);
+    if (r.key === 'mode') this.freshScore = -1; // that was another table
     this.game.sfx.tick();
     this.applySettings();
   }
@@ -146,11 +153,13 @@ export class Attract {
   }
 
   drawScores() {
-    const list = loadScores();
+    const { mode, lang } = this.game.settings;
+    const list = loadScores(mode);
+    $('scores-mode').textContent = modeLabel(lang, mode);
     $('scores').innerHTML = list.map((e, i) => `
       <tr class="${i === this.freshScore ? 'fresh' : ''}"><td>${this.tr('ordinal', i + 1)}</td>
       <td>${String(e.score).padStart(7, ' ')}</td><td>${e.name}</td></tr>`).join('');
-    $('hiscore').textContent = num(this.game.settings.lang, list[0].score);
+    $('hiscore').textContent = num(lang, list[0].score);
   }
 
   showPage(id) {
@@ -324,18 +333,22 @@ export class Attract {
 
   // high-score bookkeeping
   qualifies(score) {
-    const list = loadScores();
+    const list = loadScores(this.game.mode);
     return list.length < 10 || score > list[list.length - 1].score;
   }
 
   record(name, score) {
-    const list = loadScores();
+    const list = loadScores(this.game.mode);
     list.push({ name, score });
     list.sort((a, b) => b.score - a.score);
     this.freshScore = list.findIndex((e) => e.name === name && e.score === score);
-    saveScores(list);
+    saveScores(list, this.game.mode);
     this.drawScores();
   }
+}
+
+export function modeLabel(lang, mode) {
+  return { campaign: tr(lang, 'campaign'), endless: tr(lang, 'endless') }[mode];
 }
 
 function cycle(list, v, d) {

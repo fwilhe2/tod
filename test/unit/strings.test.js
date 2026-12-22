@@ -18,7 +18,7 @@ test('every language has the same interface strings', () => {
 test('every string the page or the code asks for exists, and none is unused', () => {
   const used = new Set([...read('index.html').matchAll(/data-i18n="(\w+)"/g)].map((m) => m[1]));
   for (const file of ['src/game.js', 'src/attract.js']) {
-    for (const m of read(file).matchAll(/\btr\('(\w+)'/g)) used.add(m[1]);
+    for (const m of read(file).matchAll(/\btr\((?:lang, )?'(\w+)'/g)) used.add(m[1]);
     for (const m of read(file).matchAll(/label: '(\w+)'/g)) used.add(m[1]);
   }
   assert.deepEqual([...used].sort(), Object.keys(STRINGS.en).sort());

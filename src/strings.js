@@ -17,6 +17,10 @@ export const STRINGS = {
     on: 'ON',
     off: 'OFF',
 
+    setMode: 'MODE',
+    campaign: 'CAMPAIGN',
+    endless: 'ENDLESS',
+    wave: (n) => `WAVE ${n}`,
     setStart: 'START AT',
     setSpeed: 'GAME SPEED',
     setHorde: 'HORDE SIZE',
@@ -92,6 +96,10 @@ export const STRINGS = {
     on: 'AN',
     off: 'AUS',
 
+    setMode: 'MODUS',
+    campaign: 'KAMPAGNE',
+    endless: 'ENDLOS',
+    wave: (n) => `WELLE ${n}`,
     setStart: 'START BEI',
     setSpeed: 'TEMPO',
     setHorde: 'HORDENGRÖSSE',

@@ -2,6 +2,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIGHTS } from '../../src/levels.js';
+import { loadScores } from '../../src/attract.js';
 import { endings } from '../../src/words.js';
 import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
@@ -265,4 +266,51 @@ test('a run can start at a later stage; the demo always starts at the first', ()
   g.startDemo();
   assert.equal(g.fightIdx, 0);
   assert.equal(newGame({ settings: { startStage: 7 } }).settings.startStage, 0);
+});
+
+// skip to the end of the current wave
+function clearWave(g) {
+  stepUntil(g, 'playing');
+  lastGhoul(g, 'crypt');
+  type(g, 'crypt');
+}
+
+test('endless goes on past the end of the street', () => {
+  const g = newGame({ settings: { mode: 'endless' } });
+  g.startGame();
+  let farthest = 0;
+  for (let wave = 0; wave < 30; wave++) {
+    assert.equal(g.fightIdx, wave);
+    clearWave(g);
+    assert.equal(g.state, 'advance');
+    stepUntil(g, 'intro');
+    farthest = Math.min(farthest, g.baseZ);
+  }
+  assert.ok(farthest < -250 && farthest >= -340, `walked to ${farthest}`);
+  assert.equal($('blackout').classList.contains('on'), false);
+});
+
+test('endless has no continues and its own score table', () => {
+  const g = newGame({ settings: { mode: 'endless' } });
+  startPlaying(g);
+  g.score = 999999;
+  g.damagePlayer(5);
+  assert.equal(g.state, 'gameover');
+  press(g, 'Enter');
+  assert.equal(g.state, 'results');
+  press(g, 'Enter');
+  assert.equal(g.state, 'initials');
+  type(g, 'abc');
+  press(g, 'Enter');
+  assert.deepEqual(loadScores('endless')[0], { name: 'ABC', score: 999999 });
+  assert.equal(loadScores('campaign')[0].score, 250000);
+});
+
+test('the campaign still sells coffee', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.damagePlayer(5);
+  press(g, 'Enter');
+  assert.equal(g.coffees, 1);
+  assert.equal(g.state, 'intro');
 });
