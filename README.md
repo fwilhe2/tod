@@ -87,7 +87,7 @@ Requires Node 18+.
 ## Tests
 
 ```sh
-npm test                          # unit tests: word lists, word picking, level data
+npm test                          # unit tests: word lists, level data, game rules
 npx playwright install chromium   # once
 npm run test:e2e                  # builds, boots the game in headless Chromium, plays a kill
 ```
