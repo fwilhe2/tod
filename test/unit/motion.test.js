@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import './helpers/game.js';
+import * as THREE from 'three';
+
+const { Zombie } = await import('../../src/zombie.js');
+
+const DT = 1 / 60, DEG = 180 / Math.PI;
+const CAMERA = new THREE.Vector3(0, 1.6, 0);
+const KINDS = ['walker', 'runner', 'brute', 'bloater', 'crawler'];
+const PACE = { walker: 0.9, runner: 1.8, brute: 0.55, bloater: 0.7, crawler: 0.7 };
+const ghoul = (kind, z = -30, opts = {}) => new Zombie('', 0, z, PACE[kind] ?? 0, { kind, ...opts });
+
+// step a ghoul and report the furthest any joint turned in one frame
+function follow(z, frames, each = () => {}) {
+  let worst = 0, where = '', last = null;
+  for (let i = 0; i < frames && !z.dead; i++) {
+    each(z.update(DT, CAMERA), i);
+    const now = Object.entries(z.corpse.bones).filter(([name]) => z.corpse.has(name)).map(([name, b]) => [name, b.quaternion.clone()]);
+    if (last) now.forEach(([name, q], k) => {
+      const turned = last[k] && last[k][0] === name ? last[k][1].angleTo(q) * DEG : 0;
+      if (turned > worst) { worst = turned; where = `${name} while ${z.state}`; }
+    });
+    last = now;
+  }
+  return { worst, where };
+}
+
+for (const kind of KINDS) {
+  test(`${kind}: no joint ever jumps, from the first step to the last`, () => {
+    const z = ghoul(kind, -9);
+    let strikes = 0;
+    const alive = follow(z, 60 * 16, (event, i) => {
+      if (event === 'strike') { strikes++; z.knockback(); }
+      if (i > 60 && i < 180 && i % 8 === 0) z.hit();
+    });
+    assert.ok(strikes >= 1, 'it got close enough to strike');
+    assert.ok(alive.worst < 12, `${alive.worst.toFixed(1)}° in one frame, ${alive.where}`);
+    z.die();
+    const dying = follow(z, 60 * 3);
+    assert.ok(z.dead);
+    assert.ok(dying.worst < 12, `${dying.worst.toFixed(1)}° in one frame, ${dying.where}`);
+  });
+}
+
+test('arms are carried, not waved', () => {
+  for (const kind of ['walker', 'runner', 'brute']) for (let n = 0; n < 4; n++) {
+    const z = ghoul(kind);
+    follow(z, 60);
+    let fastest = 0, last = null;
+    follow(z, 60 * 6, () => {
+      const now = [0, 1].map((i) => z.corpse.bones[`shoulder${i}`].quaternion.clone());
+      if (last) now.forEach((q, i) => { fastest = Math.max(fastest, q.angleTo(last[i]) * DEG / DT); });
+      last = now;
+    });
+    assert.ok(fastest < 60, `${kind}: ${fastest.toFixed(0)}° per second`);
+  }
+});
+
+test('planted feet stay where they are', () => {
+  for (const kind of ['walker', 'runner', 'brute']) {
+    const z = ghoul(kind);
+    follow(z, 60);
+    let last = null, slid = 0, frames = 0;
+    follow(z, 60 * 8, () => {
+      z.group.updateMatrixWorld(true);
+      const now = z.motion.feet.map((f) => ({ flat: f.u === 1 && Math.abs(f.pitch) < 0.02, at: z.corpse.bones[`foot${f.i}`].getWorldPosition(new THREE.Vector3()) }));
+      if (last) now.forEach((f, i) => { if (f.flat && last[i].flat) { slid += f.at.distanceTo(last[i].at) / DT; frames++; } });
+      last = now;
+    });
+    assert.ok(frames > 50, 'feet do touch the ground');
+    const share = slid / frames / PACE[kind];
+    assert.ok(share < 0.1, `${kind} slides at ${(100 * share).toFixed(0)}% of its pace`);
+  }
+});
+
+test('a lurching ghoul is as fast on average as the wave wants it to be', () => {
+  for (const [kind, share] of [['walker', 1.04], ['runner', 1.04], ['crawler', 0.92]]) {
+    const z = ghoul(kind, -60);
+    follow(z, 60 * 20);
+    const pace = (z.group.position.z + 60) / 20 / (PACE[kind] * share);
+    assert.ok(Math.abs(pace - 1) < 0.06, `${kind}: ${pace.toFixed(2)}`);
+  }
+});
+
+test('corpses end up on the ground', () => {
+  for (const kind of KINDS) for (let n = 0; n < 4; n++) {
+    const z = ghoul(kind);
+    follow(z, 40);
+    z.decapitate();
+    z.die();
+    follow(z, 95);
+    z.group.updateMatrixWorld(true);
+    const at = new THREE.Vector3();
+    for (const bone of ['body', 'chest', 'neck']) {
+      const y = z.corpse.bones[bone].getWorldPosition(at).y;
+      assert.ok(y > 0 && y < 0.55 * z.scale, `${kind} ${z.motion.fall}: ${bone} at ${y.toFixed(2)}`);
+    }
+  }
+});
+
+test('limbs come off once, as a piece of the body, and leave a stump', () => {
+  const z = ghoul('walker');
+  follow(z, 30);
+  const seen = [];
+  for (let part; (part = z.shed());) {
+    assert.ok(part.isGroup && part.parent);
+    let triangles = 0;
+    part.traverse((o) => { if (o.isSkinnedMesh) triangles += o.geometry.index.count / 3; });
+    assert.ok(triangles > 50, `${part.name} has ${triangles} triangles`);
+    seen.push(part.name);
+    part.removeFromParent();
+  }
+  assert.equal(new Set(seen).size, seen.length);
+  assert.ok(seen.includes('jaw') && seen.some((n) => n.startsWith('elbow')));
+  assert.ok(!z.headless);
+  assert.ok(z.decapitate());
+  assert.ok(z.headless);
+  assert.equal(z.decapitate(), null);
+});

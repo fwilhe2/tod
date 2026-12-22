@@ -3,7 +3,8 @@ import { radialCanvas } from './textures.js';
 import { WordLabel } from './label.js';
 import { rimmed } from './surfaces.js';
 import { Corpse, FACES_OF } from './corpse.js';
-import { headScale, eyePosition } from './anatomy.js';
+import { Motion } from './motion.js';
+import { headScale, eyePosition, smooth } from './anatomy.js';
 
 // pallid, desaturated corpse tones — no healthy saturation
 const SKIN = [0x87927a, 0x7d8a68, 0x8e9a84, 0x707d5e, 0x939c7d, 0x9a8f86, 0x7a8478];
@@ -63,6 +64,7 @@ export class Zombie {
     this.special = opts.special ?? null; // 'coffee': amber-eyed barista ghoul, heals on kill
     this.progress = 0;
     this.speed = speed;
+    this.pace = speed; // what it currently manages
     this.state = 'walk'; // walk | rise | attack | knock | dying | idle | stagger | throw
     this.stateT = 0;
     this.dead = false;   // fully finished, safe to remove
@@ -74,21 +76,16 @@ export class Zombie {
     this.crawl = this.kind === 'crawler';
 
     // every corpse reanimated a little differently
-    this.hunch = this.kind === 'runner' ? rand(0.6, 0.75)
-      : this.crawl ? 1.32
-      : this.kind === 'brute' ? rand(0.2, 0.32)
-      : rand(0.32, 0.55);
+    this.hunch = this.kind === 'runner' ? rand(0.7, 0.9)
+      : this.kind === 'brute' ? rand(0.35, 0.5)
+      : rand(0.4, 0.75);
     this.pose = {
-      armMode: this.kind === 'runner' || this.crawl ? 0 : pick([0, 0, 1, 2]), // 0: both reach; 1/2: one hangs dead
+      armMode: this.isBoss ? 3 : this.kind === 'brute' ? pick([1, 2, 3]) : pick([0, 1, 1, 2, 2, 3]), // 0: both reach; 1/2: one hangs dead; 3: both hang
       dragLeg: Math.random() < 0.5 ? 0 : 1,
       headTilt: rand(0.2, 0.5) * (Math.random() < 0.5 ? -1 : 1),
       twist: rand(-0.14, 0.14),      // permanent spine twist
-      gait: rand(0.85, 1.15),
-      reach: [rand(-0.35, 0.1), rand(-0.35, 0.1)], // uneven arm heights
+      reach: [rand(-0.2, 0.08), rand(-0.2, 0.08)], // uneven arm heights
     };
-    this.twitchT = rand(1.5, 4);
-    this.twitchDur = 0;
-    this.twitchSign = 1;
 
     this.geos = [];
     this.mats = [];
@@ -126,11 +123,9 @@ export class Zombie {
     g.add(this.corpse.root);
     this.hitMats = this.mats.filter((m) => m.userData.hit);
     this.hitFlash = 0;
-    const bones = this.corpse.bones, pair = (name) => [bones[name + 0], bones[name + 1]];
-    Object.assign(this, { body: bones.body, head: bones.head, jaw: bones.jaw });
-    Object.assign(this, { shoulders: pair('shoulder'), elbows: pair('elbow'), hands: pair('hand'), hips: pair('hip'), knees: pair('knee') });
-    this.standY = this.crawl ? 0.32 : bones.body.position.y;
-    this.dangling = [this.pose.armMode === 1, this.pose.armMode === 2]; // limp instead of reaching
+    this.body = this.corpse.bones.body;
+    this.head = this.corpse.bones.head;
+    this.dangling = [this.pose.armMode & 1, this.pose.armMode & 2].map(Boolean); // limp instead of reaching
     this.rags = [];
     if (this.crawl) for (const i of [0, 1]) this.corpse.sever(`knee${i}`, { size: 0.055, keep: false });
 
@@ -147,6 +142,7 @@ export class Zombie {
     if (this.kind === 'bloater') this.buildPustules();
     if (this.special === 'coffee') this.buildCup();
     this.buildShedQueue();
+    this.motion = new Motion(this, RIG * this.scale);
 
     const shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT);
     shadow.rotation.x = -Math.PI / 2;
@@ -489,7 +485,7 @@ export class Zombie {
   headWorldPos(out) { return this.head.localToWorld(out.set(0, 0.09, 0)); }
 
   // where a thrown prop leaves the boss's hand
-  handWorldPos(out) { return (this.corpse.has('hand1') ? this.hands[1] : this.shoulders[1]).getWorldPosition(out); }
+  handWorldPos(out) { return this.corpse.bones[this.corpse.has('hand1') ? 'hand1' : 'shoulder1'].getWorldPosition(out); }
 
   // the stump of the neck, and which way it points
   neckWorldPos(out, up) {
@@ -505,10 +501,12 @@ export class Zombie {
     this.stateT = 0;
   }
 
-  // a landed letter: flare the flesh and jolt the body
+  // a landed letter: flare the flesh, open a hole, jolt the body
   hit() {
     this.hitFlash = 1;
-    this.flinch = this.kind === 'brute' ? 0.45 : 1;
+    const k = (this.kind === 'brute' ? 0.4 : 1) * (this.isBoss ? 0.5 : 1);
+    this.motion.push({ cx: -1.5 * k, sx: -0.8 * k, cy: rand(-1.6, 1.6) * k, hx: -1.4 * k, hz: rand(-1, 1) * k });
+    if (!this.isBoss) this.corpse.shoot();
   }
 
   die() {
@@ -552,8 +550,6 @@ export class Zombie {
     }
     if (this.bellyGlow) this.bellyGlow.material.opacity = 0.25 + Math.max(0, Math.sin(this.t * 5.5)) * 0.25;
 
-    const ok = () => true;
-
     if (this.coins) {
       const falling = this.state === 'dying';
       for (const c of this.coins) {
@@ -580,288 +576,71 @@ export class Zombie {
       for (const m of this.hitMats) m.userData.hit.value = this.hitFlash * this.hitFlash;
     }
 
+    const forward = (v) => { g.position.x += toCam.x * v * dt; g.position.z += toCam.z * v * dt; };
+    const p = this.stateT;
     switch (this.state) {
       case 'rise': {
-        // clamber dripping out of the canal, over the quay, onto the street
-        const p = this.stateT;
+        // haul itself dripping over the edge of the canal, onto the street
         if (!this.splashed && p > 0.12) { this.splashed = true; event = 'splash'; }
-        if (p < 1.3) {
-          const q = p / 1.3;
-          this.group.position.y = -1.75 + q * 2.0; // up onto the kerb
-          this.body.rotation.x = this.hunch + 0.9 * (1 - q); // unfolding upright
-          for (const i of [0, 1]) {
-            this.shoulders[i].rotation.x = -2.6 + q * (Math.PI / 2 + 1.1); // arms haul upward
-          }
-          if (ok(this.head)) this.head.rotation.x = -0.3 + q * 0.5; // face tips up first
-        } else if (p < 2.1) {
-          const q = (p - 1.3) / 0.8;
-          this.group.position.y = 0.25 * (1 - q); // step down off the kerb
-          this.group.position.x += (11.7 - this.group.position.x) * 3 * dt;
-          this.body.rotation.x = this.hunch;
-          const w = this.t * 5;
-          this.hips[0].rotation.x = Math.sin(w) * 0.4;
-          this.hips[1].rotation.x = -Math.sin(w) * 0.4;
-        } else {
-          this.group.position.y = 0;
-          this.setState('walk');
-        }
+        g.position.y = p < 1.35 ? -1.75 + 2 * (0.35 * smooth(0.1, 0.6, p) + 0.65 * smooth(0.55, 1.35, p)) : 0.25 * (1 - smooth(1.45, 2.05, p));
+        if (p > 1.2) g.position.x += (11.7 - g.position.x) * 3 * smooth(1.2, 1.6, p) * dt;
+        if (p > 2.1) { g.position.y = 0; this.setState('walk'); }
         break;
       }
       case 'walk': {
-        if (this.kind === 'runner') event = this.animRun(dt, toCam, camPos, ok);
-        else if (this.crawl) this.animCrawl(dt, toCam, camPos, ok);
-        else event = this.animShamble(dt, toCam, camPos, ok);
+        const crawl = this.crawl ? 0.92 : 1.04;
+        this.pace += (this.speed * crawl - this.pace) * (1 - Math.exp(-dt * 3)); // nobody starts at full speed
+        forward(this.pace * this.motion.surge(dt));
+        // drift toward the middle of the street, plus a drunken sideways stagger
+        g.position.x += (camPos.x - g.position.x) * 0.06 * dt;
+        if (!this.crawl) g.position.x += Math.sin(this.t * 0.6 + this.seed) * (this.kind === 'runner' ? 0.45 : 0.22) * dt;
         const reach = this.kind === 'brute' ? 3.2 : this.crawl ? 2.3 : this.kind === 'runner' ? 2.9 : 2.7;
         if (dist < reach) this.setState('attack');
         break;
       }
       case 'attack': {
-        // wind up then lunge
-        const p = this.stateT / (this.kind === 'brute' ? 1.35 : 1);
-        if (p < 0.35) {
-          this.body.rotation.x = this.hunch - p * 1.0;                // rear back
-          if (ok(this.jaw)) this.jaw.rotation.x = 0.55 + p * 1.6;     // gape
-          for (const i of [0, 1]) {
-            this.shoulders[i].rotation.x = -Math.PI / 2 - p * 1.8;    // arms up
-            this.shoulders[i].rotation.z = (i === 0 ? -1 : 1) * p * 1.1; // spread wide
-          }
-        } else if (p < 0.55) {
-          const q = p - 0.35;
-          this.body.rotation.x = this.hunch - 0.35 + q * 5.5;         // lunge forward
-          if (ok(this.jaw)) this.jaw.rotation.x = Math.max(0.15, 1.11 - q * 4.5); // jaw snaps shut
-          for (const i of [0, 1]) {
-            this.shoulders[i].rotation.x = -Math.PI / 2 - 0.63 + q * 5;
-            this.shoulders[i].rotation.z = (i === 0 ? -1 : 1) * Math.max(0.1, 0.385 - q * 1.5); // clamp inward
-          }
-        } else {
-          this.body.rotation.x = this.hunch;
-          if (ok(this.jaw)) this.jaw.rotation.x = 0.55;
-          this.shoulders[0].rotation.z = 0;
-          this.shoulders[1].rotation.z = 0;
-          event = 'strike';
-        }
+        const q = p / (this.kind === 'brute' ? 1.35 : 1);
+        if (!this.isBoss) forward(1.1 * smooth(0.25, 0.45, q)); // falls towards you
+        if (q >= 0.55) { this.pace = 0; event = 'strike'; }
         break;
       }
       case 'knock': {
-        const k = this.kind === 'brute' ? 0.5 : 1;
-        const away = 7.5 * k * (1 - Math.min(this.stateT / 0.6, 1));
-        g.position.x -= toCam.x * away * dt;
-        g.position.z -= toCam.z * away * dt;
-        this.body.rotation.x = this.hunch - 0.5 * (1 - this.stateT / 0.6);
-        this.shoulders[0].rotation.z = Math.sin(this.stateT * 20) * 0.3;
-        this.shoulders[1].rotation.z = -Math.sin(this.stateT * 20) * 0.3;
-        if (this.stateT >= 0.6) {
-          this.body.rotation.x = this.hunch;
-          this.shoulders[0].rotation.z = 0;
-          this.shoulders[1].rotation.z = 0;
-          this.setState('walk');
-        }
+        // stumbles back two metres
+        const q = Math.min(p / 0.75, 1);
+        forward(-36 * (this.kind === 'brute' ? 0.5 : 1) * q * (1 - q) ** 2);
+        this.pace = 0;
+        if (q === 1) this.setState('walk');
         break;
       }
       case 'dying': {
-        const p = this.stateT;
-        if (this.crawl) {
-          this.body.rotation.x = this.hunch + Math.min(p * 2, 0.25); // slumps flat
-          this.body.position.y = Math.max(0.15, this.standY - p * 0.4);
-        } else {
-          this.body.rotation.x = this.hunch - Math.min(p * 3.2, Math.PI / 2); // topple backward
-        }
-        g.position.x -= toCam.x * 2.5 * dt;
-        g.position.z -= toCam.z * 2.5 * dt;
-        // limbs splay, knees buckle, head lolls aside, jaw drops
-        const s = Math.min(p * 2, 1);
-        this.shoulders[0].rotation.z = -s * 1.2;
-        this.shoulders[1].rotation.z = s * 1.2;
-        this.knees[0].rotation.x = 0.15 + s * 1.1;
-        this.knees[1].rotation.x = 0.15 + s * 0.8;
-        if (ok(this.head)) this.head.rotation.z = this.pose.headTilt + s * 0.6;
-        if (ok(this.jaw)) this.jaw.rotation.x = 0.55 + s * 0.6;
+        forward(-(this.crawl ? 0.5 : 1.7) * Math.exp(-p * 5));
         // burn away from a noise front: flesh chars, embers glow, then it's gone
-        const burn = Math.min(1, Math.max(0, (p - 0.4) / 1.1));
+        const burn = Math.min(1, Math.max(0, (p - 0.65) / 1.1));
         for (const m of this.burnMats) m.userData.dissolve.value = burn * 1.02;
-        this.eyeMat.color.setScalar(0).lerp(this.eyeBase, 1 - Math.min(1, burn * 2));
-        this.glowMat.opacity = this.glowBase * (1 - Math.min(1, burn * 2));
+        this.eyeMat.color.setScalar(0).lerp(this.eyeBase, 1 - Math.min(1, p * 2));
+        this.glowMat.opacity = this.glowBase * (1 - Math.min(1, p * 2));
         if (this.pusMat) this.pusMat.emissiveIntensity = 1.2 * (1 - burn);
         this.shadow.scale.setScalar(1 - burn);
-        if (p > 1.6) this.dead = true;
-        break;
-      }
-      case 'idle': { // boss loiter
-        const w = this.t * 1.6;
-        this.body.position.y = this.standY + Math.sin(w) * 0.03;
-        this.body.rotation.x = this.hunch * 0.7;
-        this.body.rotation.z = this.pose.twist + Math.sin(w * 0.7) * 0.05;
-        this.shoulders[0].rotation.x = -Math.PI / 2 + Math.sin(w) * 0.1;
-        this.shoulders[1].rotation.x = this.prop ? -0.5 + Math.sin(w) * 0.1 : -Math.PI / 2 - Math.sin(w) * 0.1;
-        this.shoulders[0].rotation.z = 0;
-        this.shoulders[1].rotation.z = 0;
-        if (ok(this.head)) this.head.rotation.z = this.pose.headTilt * 0.5 + Math.sin(w * 0.4) * 0.1;
-        if (ok(this.jaw)) this.jaw.rotation.x = 0.4 + Math.sin(w * 1.3) * 0.15;
+        if (p > 1.85) this.dead = true;
         break;
       }
       case 'throw': { // boss hurls something: wind up overhead, whip forward
-        const p = this.stateT;
-        const arm = this.shoulders[1];
-        if (p < 0.35) {
-          arm.rotation.x = -0.5 - (p / 0.35) * 2.6;
-          this.body.rotation.x = this.hunch * 0.7 - p * 0.6;
-        } else if (p < 0.55) {
-          const q = (p - 0.35) / 0.2;
-          arm.rotation.x = -3.1 + q * 2.4;
-          this.body.rotation.x = this.hunch * 0.7 - 0.21 + q * 0.5;
-          if (!this.thrown) { this.thrown = true; event = 'throw'; }
-        } else {
-          this.thrown = false;
-          this.setState('idle');
-        }
+        if (p >= 0.46 && !this.thrown) { this.thrown = true; event = 'throw'; }
+        if (p >= 0.75) { this.thrown = false; this.setState('idle'); }
         break;
       }
-      case 'stagger': {
-        this.body.rotation.x = this.hunch * 0.7 - 0.6 * Math.sin(Math.min(this.stateT / 0.5, 1) * Math.PI);
-        this.body.rotation.z = Math.sin(this.stateT * 22) * 0.08 * (1 - this.stateT / 0.5);
-        if (ok(this.jaw)) this.jaw.rotation.x = 1.0;
-        if (this.stateT >= 0.5) { this.body.rotation.z = 0; this.setState('idle'); }
+      case 'stagger':
+        if (p >= 0.5) this.setState('idle');
         break;
-      }
     }
 
-    // bullet flinch: snap backwards, recover over a fraction of a second
-    if (this.flinch > 0) {
-      this.flinch = Math.max(0, this.flinch - dt * 5);
-      const f = this.flinch * this.flinch;
-      this.body.rotation.x -= f * 0.35;
-      this.body.rotation.z += f * 0.15 * Math.sin(this.seed);
-      if (ok(this.head)) this.head.rotation.x -= f * 0.5;
-    }
-
-    // reanimated nerves: sudden head-snap / shoulder-jerk twitches
-    if (this.state === 'walk' || this.state === 'idle') {
-      this.twitchT -= dt;
-      if (this.twitchT <= 0) {
-        this.twitchT = rand(1.6, 4.5);
-        this.twitchDur = 0.2;
-        this.twitchSign = Math.random() < 0.5 ? -1 : 1;
-      }
-      if (this.twitchDur > 0) {
-        this.twitchDur -= dt;
-        const k = Math.sin(Math.max(this.twitchDur, 0) / 0.2 * Math.PI);
-        if (ok(this.head)) this.head.rotation.z += k * 0.45 * this.twitchSign;
-        this.shoulders[this.twitchSign < 0 ? 0 : 1].rotation.x += k * 0.4;
-      }
-    }
+    // everything above moves the ghoul; its limbs keep up on their own
+    const eyes = 1.75 * RIG * this.scale;
+    const look = Math.atan2((this.crawl ? 0.45 : eyes) - camPos.y, Math.max(dist, 1.5));
+    const landed = this.motion.update(dt, { dist, look });
+    // brutes shake the street with every footfall
+    if (landed && this.kind === 'brute' && this.state === 'walk') event = 'step';
     return event;
-  }
-
-  // the classic: lurch on each step instead of gliding (mean ≈ base speed)
-  animShamble(dt, toCam, camPos, ok) {
-    const g = this.group;
-    const cad = (2.6 + this.speed * 2.4) * this.pose.gait * (this.kind === 'brute' ? 0.7 : 1);
-    const prevW = this.walkW ?? 0;
-    this.walkW = prevW + dt * cad;
-    const w = this.walkW;
-    const surge = 0.5 + 0.85 * Math.abs(Math.sin(w));
-    const sp = this.speed * surge;
-    g.position.x += toCam.x * sp * dt;
-    g.position.z += toCam.z * sp * dt;
-    // drift toward center of street, plus a drunken sideways stagger
-    g.position.x += (camPos.x - g.position.x) * 0.06 * dt;
-    g.position.x += Math.sin(this.t * 0.6 + this.seed) * 0.25 * dt;
-
-    // no lively bounce — a sagging dip on each step
-    this.body.position.y = this.standY - 0.02 - Math.abs(Math.cos(w)) * 0.05;
-    this.body.rotation.x = this.hunch + Math.sin(w) * 0.06;
-    this.body.rotation.z = this.pose.twist + Math.sin(w * 0.5) * 0.1 + Math.sin(this.t * 0.7 + this.seed) * 0.06;
-    this.body.rotation.y = this.pose.twist * 0.8 + Math.sin(this.t * 0.5 + this.seed) * 0.05;
-
-    // one leg steps, the other stiffly drags behind
-    const a = 1 - this.pose.dragLeg, b = this.pose.dragLeg;
-    this.hips[a].rotation.x = Math.sin(w) * 0.5;
-    this.knees[a].rotation.x = 0.12 + Math.max(0, Math.sin(w + 1.7)) * 0.85;
-    this.hips[b].rotation.x = -Math.sin(w) * 0.18 - 0.12;
-    this.knees[b].rotation.x = 0.3;
-
-    for (const i of [0, 1]) {
-      if (this.dangling[i]) {
-        // dead arm swings passively
-        this.shoulders[i].rotation.x = -0.15 + Math.sin(w + i) * 0.09;
-        if (ok(this.elbows[i])) this.elbows[i].rotation.x = -0.12;
-      } else {
-        // reaching arm bobs limply, fingers grasping
-        this.shoulders[i].rotation.x = -Math.PI / 2 + this.pose.reach[i] + Math.sin(w * 0.5 + i * 1.3) * 0.12;
-        if (ok(this.elbows[i])) this.elbows[i].rotation.x = -0.3 + Math.sin(w * 0.5 + i) * 0.1;
-        if (ok(this.hands[i])) this.hands[i].rotation.x = -0.8 + Math.sin(this.t * 3 + i * 2) * 0.25;
-      }
-    }
-
-    // head lolls, jaw hangs and works slowly, snaps when close
-    if (ok(this.head)) {
-      this.head.rotation.z = this.pose.headTilt + Math.sin(this.t * 0.9 + this.seed) * 0.16;
-      this.head.rotation.x = 0.24 + Math.sin(this.t * 0.6 + this.seed) * 0.1;
-    }
-    if (ok(this.jaw)) this.jaw.rotation.x = 0.55 + Math.sin(this.t * 1.7 + this.seed) * 0.2;
-    // brutes shake the street (event fires once per footfall)
-    if (this.kind === 'brute' && Math.floor(prevW / Math.PI) !== Math.floor(w / Math.PI)) return 'step';
-    return null;
-  }
-
-  // sprinters: pitched forward, arms flailing back, knees pumping
-  animRun(dt, toCam, camPos, ok) {
-    const g = this.group;
-    const w = this.t * 11 * this.pose.gait;
-    const sp = this.speed * (0.85 + 0.3 * Math.abs(Math.sin(w)));
-    g.position.x += toCam.x * sp * dt;
-    g.position.z += toCam.z * sp * dt;
-    g.position.x += (camPos.x - g.position.x) * 0.08 * dt;
-    g.position.x += Math.sin(this.t * 1.3 + this.seed) * 0.6 * dt; // zig-zag
-
-    this.body.position.y = this.standY - 0.04 + Math.abs(Math.sin(w)) * 0.09;
-    this.body.rotation.x = this.hunch + Math.sin(w * 2) * 0.05;
-    this.body.rotation.z = Math.sin(w) * 0.12;
-    this.body.rotation.y = Math.sin(w) * 0.15;
-    for (const i of [0, 1]) {
-      const s = i === 0 ? 1 : -1;
-      this.hips[i].rotation.x = Math.sin(w) * 0.95 * s - 0.25;
-      this.knees[i].rotation.x = 0.4 + Math.max(0, Math.sin(w * s + 1.5)) * 1.3;
-      // arms thrown forward, clawing at the air
-      this.shoulders[i].rotation.x = -Math.PI / 2 - 0.4 + Math.sin(w + i * Math.PI) * 0.7;
-      this.shoulders[i].rotation.z = s * -0.25;
-      if (ok(this.elbows[i])) this.elbows[i].rotation.x = -0.5 + Math.sin(w + i) * 0.3;
-    }
-    if (ok(this.head)) {
-      this.head.rotation.x = -0.35 + Math.sin(w * 2) * 0.08; // face up, eyes on you
-      this.head.rotation.z = Math.sin(w) * 0.2;
-    }
-    if (ok(this.jaw)) this.jaw.rotation.x = 0.85 + Math.sin(this.t * 9) * 0.25; // shrieking
-    return null;
-  }
-
-  // legless: drag the torso along the setts hand over hand
-  animCrawl(dt, toCam, camPos, ok) {
-    const g = this.group;
-    const w = this.t * (3.2 + this.speed * 2) * this.pose.gait;
-    const pull = Math.max(0, Math.sin(w)) + Math.max(0, Math.sin(w + Math.PI));
-    const sp = this.speed * (0.35 + 0.9 * pull);
-    g.position.x += toCam.x * sp * dt;
-    g.position.z += toCam.z * sp * dt;
-    g.position.x += (camPos.x - g.position.x) * 0.05 * dt;
-
-    this.body.position.y = this.standY + Math.abs(Math.sin(w)) * 0.06;
-    this.body.rotation.x = this.hunch + Math.sin(w * 2) * 0.04;
-    this.body.rotation.z = Math.sin(w) * 0.14;
-    for (const i of [0, 1]) {
-      const ph = w + i * Math.PI;
-      // reach far ahead, plant, haul back under the chest
-      this.shoulders[i].rotation.x = -2.25 - Math.cos(ph) * 0.6;
-      this.shoulders[i].rotation.z = (i === 0 ? -1 : 1) * 0.35;
-      if (ok(this.elbows[i])) this.elbows[i].rotation.x = -0.3 - Math.max(0, Math.sin(ph)) * 0.7;
-      // ruined legs trail limp behind
-      this.hips[i].rotation.x = 0.15 + Math.sin(ph * 0.5) * 0.08;
-    }
-    if (ok(this.head)) {
-      this.head.rotation.x = -1.05 + Math.sin(w) * 0.08; // neck craned up at you
-      this.head.rotation.z = this.pose.headTilt * 0.5;
-    }
-    if (ok(this.jaw)) this.jaw.rotation.x = 0.6 + Math.sin(this.t * 2.3) * 0.25;
   }
 
   dispose(scene) {

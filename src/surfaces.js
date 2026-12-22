@@ -28,7 +28,7 @@ const BURN = `
 const GLOW = `{
   float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
   float rim = pow(max(1.0 - ndv, 0.0), 4.0);
-  totalEmissiveRadiance += rimColor * rim + vec3(1.0, 0.82, 0.7) * hitFlash * (0.25 + rim);
+  totalEmissiveRadiance += rimColor * rim + vec3(1.0, 0.82, 0.7) * hitFlash * (0.06 + rim * 0.8);
   // char just behind the front, white-hot embers right on it
   diffuseColor.rgb *= 1.0 - burnEdge * 0.85;
   totalEmissiveRadiance += mix(vec3(2.5, 0.5, 0.08), vec3(5.0, 3.2, 1.2), burnEdge * burnEdge) * burnEdge;
