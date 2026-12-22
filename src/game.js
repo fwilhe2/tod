@@ -742,7 +742,7 @@ export class Game {
     if (z.word[z.progress] === ch) {
       z.progress++;
       this.keys.hit(ch);
-      this.registerHit(z);
+      this.registerHit(z, ch);
       z.drawLabel(true);
       if (z.progress >= z.word.length) this.killZombie(z);
     } else {
@@ -770,7 +770,7 @@ export class Game {
     if (this.phrase[this.phraseProgress] === ch) {
       this.phraseProgress++;
       this.keys.hit(ch);
-      this.registerHit(this.boss);
+      this.registerHit(this.boss, ch);
       this.drawPhrase();
       if (this.phraseProgress >= this.phrase.length) this.damageBoss();
     } else {
@@ -831,13 +831,14 @@ export class Game {
   multiplier() { return Math.min(8, 1 + Math.floor(this.combo / 10)); }
 
   // a letter that was right, wherever it went
-  countLetter() {
+  countLetter(ch) {
     this.hits++;
     this.stage.hits++;
     this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.stage.maxCombo = Math.max(this.stage.maxCombo, this.combo);
     this.addScore(10 * this.multiplier());
+    this.sfx.note(ch, this.combo);
     for (const [n, text, voice, kind] of COMBO_SHOUTS) {
       if (this.combo === n) { this.shout(text, kind, `${n} COMBO`); this.announcer.say(voice, { lang: 'en' }); }
     }
@@ -847,8 +848,8 @@ export class Game {
     }
   }
 
-  registerHit(z) {
-    this.countLetter();
+  registerHit(z, ch) {
+    this.countLetter(ch);
     this.sfx.shot(this.combo);
     this.gun.fire();
     this.effects.shell();

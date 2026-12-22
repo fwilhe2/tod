@@ -55,7 +55,7 @@ export class Grapple {
     }
     z.progress++;
     game.keys.hit(ch);
-    game.countLetter();
+    game.countLetter(ch);
     game.sfx.shove(z.progress / this.word.length);
     game.shakeT = Math.max(game.shakeT, 0.12);
     this.jolt = 1;

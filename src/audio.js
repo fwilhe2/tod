@@ -1,4 +1,5 @@
 // All sound is synthesized at runtime with WebAudio — no audio assets.
+import { GROUND, STEPS, barOf, Solo, onGrid } from './music.js';
 
 export class Sfx {
   constructor() {
@@ -63,19 +64,42 @@ export class Sfx {
     const send = this.ctx.createGain();
     send.gain.value = 0.5;
     this.musicGain.connect(send).connect(this.verb);
+    // the player's own voice in it, a little to the front
+    this.solo = new Solo();
+    this.soloAt = 0;
+    this.lead = this.ctx.createGain();
+    this.lead.gain.value = 0.9;
+    this.lead.connect(this.master);
+    this.lead.connect(send);
     this.mstep = 0;
     this.mnext = this.now() + 0.2;
     setInterval(() => this.pumpMusic(), 110);
   }
 
-  mtone(t, dur, type, f0, peak, f1) {
+  // A correct letter plays a note: in key, and on the beat.
+  note(ch, combo) {
+    if (!this.ctx || this.mode === 'title') return;
+    const eighth = this.eighth();
+    let { time, step } = onGrid(this.now(), this.mstep, this.mnext, eighth);
+    if (time < this.soloAt) time += eighth / 2; // faster than sixteenths: play the next one too
+    if (time < this.soloAt) return;
+    this.soloAt = time + eighth / 2 - 0.01;
+    const f = this.solo.play(ch, combo, step), hot = Math.min(1, combo / 60);
+    this.mtone(time, 0.26 + hot * 0.12, 'triangle', f, 0.16, null, this.lead);
+    if (combo >= 10) this.mtone(time, 0.18, 'square', f, 0.02 + hot * 0.03, null, this.lead);
+    if (combo >= 50) this.mtone(time, 0.3, 'sawtooth', f * 0.985, 0.04, f, this.lead);
+  }
+
+  eighth() { return 60 / (this.mode === 'title' ? 132 : 92) / 2; }
+
+  mtone(t, dur, type, f0, peak, f1, out = this.musicGain) {
     const o = this.ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, t);
     if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     const g = this.ctx.createGain();
     this.env(g, t, peak, 0.01, dur);
-    o.connect(g).connect(this.musicGain);
+    o.connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -95,11 +119,10 @@ export class Sfx {
   }
 
   pumpMusic() {
-    const spb = 60 / (this.mode === 'title' ? 132 : 92) / 2; // 8th notes
     while (this.mnext < this.now() + 0.35) {
       this.playStep(this.mstep, this.mnext);
-      this.mstep = (this.mstep + 1) % 32;
-      this.mnext += spb;
+      this.mstep = (this.mstep + 1) % STEPS;
+      this.mnext += this.eighth();
     }
   }
 
@@ -107,8 +130,7 @@ export class Sfx {
     if (this.mode === 'title') { this.playTitleStep(s, t); return; }
     const I = this.intensity;
     if (!I) return;
-    const bar = Math.floor(s / 8) % 4;
-    const root = [41.2, 41.2, 49.0, 38.9][bar]; // E1 E1 G1 Eb1 — uneasy ground
+    const root = GROUND[barOf(s)];
     if (s % 8 === 0) this.mtone(t, 0.42, 'sine', root * 2, 0.5, root); // sub thump
     if (I >= 1 && s % 8 === 4) this.mtone(t, 0.3, 'sine', root * 2, 0.28, root);
     if (I >= 2 && s % 2 === 1) {
@@ -207,14 +229,15 @@ export class Sfx {
     o.stop(t0 + dur + 0.05);
   }
 
-  // one shot per correct keystroke; pitch creeps up with the combo
+  // one shot per correct keystroke; pitch creeps up with the combo, and the
+  // report makes room for the tune
   shot(combo = 0) {
     if (!this.ctx) return;
     const t = this.now();
     const k = Math.min(combo, 30) / 30;
-    this.noise(t, 0.05, 'highpass', 1500, 0.3, 5000, 0.35);          // crack
+    this.noise(t, 0.05, 'highpass', 1500, 0.3 - k * 0.1, 5000, 0.35); // crack
     this.noise(t, 0.09, 'lowpass', 2600, 0.5, 300, 0.25);            // body
-    this.tone(t, 0.07, 'square', 850 * (1 + k * 0.45), 140, 0.18);   // report
+    this.tone(t, 0.07, 'square', 850 * (1 + k * 0.45), 140, 0.18 - k * 0.12); // report
     this.tone(t, 0.16, 'sine', 120, 45, 0.35, 0.3);                  // chest thump
   }
 
