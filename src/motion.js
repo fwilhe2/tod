@@ -356,8 +356,10 @@ export class Motion {
     if (z.kind === 'ghost') return this.drift(t, dt, look, dist);
     if (z.state !== 'rise' && z.state !== 'grab') this.gripping = Math.max(0, this.gripping - dt * 6);
 
-    if (!['rise', 'dying', 'trip'].includes(z.state)) landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
-    if (z.state !== 'rise') this.slipFeet(z.state === 'walk' ? 1.15 : 1); // a walking foot steps in time
+    const flying = z.state === 'drop' || z.state === 'vault';
+    if (!flying && !['rise', 'dying', 'trip'].includes(z.state)) landed = this.step(dt, z.state === 'knock' ? 1.9 : z.state === 'attack' ? 1.4 : 1);
+    if (z.state === 'walk' || z.state === 'attack') this.standing = Math.min(1, this.standing + dt * 5);
+    if (z.state !== 'rise' && !flying) this.slipFeet(z.state === 'walk' ? 1.15 : 1); // a walking foot steps in time
     this.flat = z.state === 'idle' || z.state === 'throw' || z.state === 'stagger';
     const ahead = this.pelvis(t), near = smooth(11, 4.5, dist);
     this.back(t, z.hunch, z.pose.twist);
@@ -365,6 +367,9 @@ export class Motion {
     t.jaw = 0.32 + near * 0.12 + Math.sin(z.t * 0.9 + z.seed) * 0.06;
 
     switch (z.state) {
+      case 'drop': hurry = this.tumble(t, p); break;
+      case 'vault': this.vault(t, p); hurry = { all: 1.8, l: 2.2, k: 2.2, p: 1.4 }; break;
+      case 'enter':
       case 'walk': {
         // shoulders trail behind the hips
         t.cy += -t.by * 1.3;
@@ -467,6 +472,47 @@ export class Motion {
     t.l0x = lerp(-0.1, -1.1, smooth(0.55, 1.15, p)); t.k0x = lerp(0.35, 1.5, smooth(0.55, 1.15, p));
     t.l1x = 0.1; t.k1x = 0.5;
     t.jaw = 0.6;
+  }
+
+  // Over the parapet or through the glass, down onto the street, and up again.
+  tumble(t, p) {
+    const { z, J } = this, { lean, go, land, up, end } = z.drop, stand = J.body[1];
+    const over = z.diving ? 1 : smooth(lean, go, p), air = smooth(go, land, p), rising = clamp((p - up) / (end - up), 0, 1);
+    const knees = 1 - smooth(0.4, 1, rising), face = Math.max(over, air) * (1 - smooth(0, 0.5, rising));
+    this.standing = p < go ? (z.diving ? 0 : 1 - smooth(lean, go, p)) : smooth(0.12, 0.6, rising);
+    if (this.standing < 1 || this.start) for (const f of this.feet) { this.home(f, f.at); f.u = 1; f.behind = 0; }
+    const down = p < land ? air * air : 1 - 0; // the hips come down with the rest
+    t.px = 0; t.by = 0; t.bz = 0;
+    t.py = p < up ? lerp(stand, 0.14, down) : lerp(lerp(stand, 0.5, knees), 0.14, face);
+    t.pz = 0;
+    this.back(t, z.hunch, z.pose.twist * (1 - face));
+    t.bx = lerp(lerp(t.bx, 0.35, p < land ? 0 : knees), 1.45, face);
+    t.sx = lerp(t.sx, -0.12, face); t.cx = lerp(t.cx, -0.16, face);
+    t.jaw = 0.7;
+    const flat = p >= land - 0.1 && p < up ? 1 : 0;
+    for (const i of [0, 1]) {
+      const s = i ? 1 : -1;
+      this.reach(t, i, lerp(0.55, 1.05, over));
+      if (flat) { t[`a${i}x`] = -2.5; t[`a${i}z`] = s * 0.4; t[`e${i}x`] = -0.5; }
+      else if (rising > 0) t[`a${i}x`] = lerp(t[`a${i}x`], -1.35 - (t.bx + t.sx + t.cx) * 0.25, face); // pushes itself up
+      t[`l${i}x`] = lerp(0.15 + i * 0.25, 0.1, down); t[`k${i}x`] = lerp(0.5 + i * 0.3, 0.12, down);
+    }
+    return p < land ? { all: 1.6, b: 1.2, a: 1.8 } : p < up ? { all: 2.6, p: 2.4, h: 2 } : 1.2;
+  }
+
+  // Hands on the shoulders of whoever is in front, knees up, over.
+  vault(t, p) {
+    const { z, J } = this, q = clamp(p / 0.95, 0, 1), tuck = smooth(0, 0.35, q) * (1 - smooth(0.6, 1, q));
+    this.standing = q < 0.12 ? 1 - q / 0.12 : smooth(0.8, 1, q);
+    if (q >= 0.12) for (const f of this.feet) { this.home(f, f.at); f.u = 1; f.behind = 0; }
+    t.px = 0; t.pz = 0; t.bz = 0; t.by = 0;
+    t.py = J.body[1] - 0.05 - 0.14 * smooth(0.75, 1, q);
+    this.back(t, z.hunch + 0.55 * tuck, 0);
+    for (const i of [0, 1]) {
+      this.reach(t, i, lerp(0.45, 0.6, tuck));
+      t[`l${i}x`] = lerp(-0.2, -1.25 + i * 0.3, tuck); t[`k${i}x`] = lerp(0.4, 1.5, tuck); t[`l${i}z`] = (i ? 1 : -1) * 0.25 * tuck;
+    }
+    t.jaw = 0.7;
   }
 
   // the arm behind the shield

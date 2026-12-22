@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facadeMaps, tex, rand, FACADE_W, FACADE_H, FACADE_STYLE_COUNT } from './textures.js';
+import { facadeMaps, tex, FACADE_W, FACADE_H, FACADE_STYLE_COUNT } from './textures.js';
+import { seededRandom, today } from './rng.js';
+import { Ways } from './ways.js';
 
 // Two continuous terraces of canal houses: the left row lines the street,
 // the right row faces it across the canal. Facades of the same style are
@@ -8,6 +10,11 @@ import { facadeMaps, tex, rand, FACADE_W, FACADE_H, FACADE_STYLE_COUNT } from '.
 // chimneys go into shared trim/roof meshes. Vertex colours vary each house.
 
 const _m = new THREE.Matrix4();
+
+// Another town every day, but the same one for everybody: the daily run has
+// ghouls coming out of its doors.
+const roll = seededRandom(today(), 'town');
+const rand = (a, b) => a + roll() * (b - a);
 
 // a wall quad whose UVs are scaled so window bays keep their real-world size
 function wall(width, height, uOff, matrix, shade) {
@@ -64,6 +71,7 @@ export function buildCity(scene) {
   const facadeGeos = Array.from({ length: FACADE_STYLE_COUNT }, () => []);
   const trimGeos = [], roofGeos = [];
   const lanterns = []; // wall lantern positions for the caller to light
+  const doors = [], windows = [], balconies = []; // in the row along the street
 
   const row = (frontX, facing) => {
     // facing = +1: front wall faces +x (left row); -1: faces -x (far bank)
@@ -71,15 +79,15 @@ export function buildCity(scene) {
     while (z > -450) {
       const d = rand(7, 12);
       const w = rand(9, 13);
-      const floors = 3 + Math.floor(Math.random() * 4);
+      const floors = 3 + Math.floor(roll() * 4);
       const h = floors * 3 + rand(0.4, 0.9);
       const cz = z - d / 2;
       const fx = frontX + rand(-0.25, 0.25) * facing;
       const cx = fx - facing * w / 2;
-      const style = Math.floor(Math.random() * FACADE_STYLE_COUNT);
+      const style = Math.floor(roll() * FACADE_STYLE_COUNT);
       const k = rand(0.7, 1.05);
       const shade = new THREE.Color(k, k * rand(0.95, 1.02), k * rand(0.93, 1.03));
-      const uOff = Math.floor(Math.random() * 4) * 0.25;
+      const quarter = Math.floor(roll() * 4), uOff = quarter * 0.25;
       const geos = facadeGeos[style];
 
       // front wall, then the two side walls (seen above shorter neighbours)
@@ -96,23 +104,32 @@ export function buildCity(scene) {
       trimGeos.push(box(w + 0.05, 0.12, d + 0.08, cx + facing * 0.06, h - 0.38, cz, stone));
       trimGeos.push(box(0.22, 0.16, d - 0.02, fx + facing * 0.08, 2.86, cz, stone));
       // balconies with a solid stone parapet on some upper floors
-      if (floors > 3 && Math.random() < 0.6) {
-        const by = 3 * (1 + Math.floor(Math.random() * (floors - 2)));
+      if (floors > (facing > 0 ? 2 : 3) && roll() < (facing > 0 ? 0.8 : 0.6)) {
+        const by = 3 * (1 + Math.floor(roll() * (floors - 2)));
         const bl = Math.min(d - 1, rand(2, 4));
         const bz = cz + rand(-1, 1) * (d - bl) / 2;
+        if (facing > 0) balconies.push({ x: fx, y: by + 0.14, z: bz });
         trimGeos.push(box(0.9, 0.14, bl, fx + facing * 0.45, by + 0.07, bz, stone));
         trimGeos.push(box(0.08, 0.85, bl, fx + facing * 0.86, by + 0.55, bz, stone));
       }
 
+      // a real door in one of the painted archways, and a window to jump from
+      if (facing > 0) {
+        const arches = [2, 4, 6, 8, 10].filter((s) => (s + quarter * 2) % 4 === 2 && s > 1.2 && s < d - 1.2);
+        if (arches.length) doors.push({ x: fx, z: z - arches[Math.floor(roll() * arches.length)] });
+        const bays = [1, 3, 5, 7, 9].filter((s) => s < d - 0.7);
+        windows.push({ x: fx, y: 3.9, z: z - bays[Math.floor(roll() * bays.length)] });
+      }
+
       const roofShade = new THREE.Color(0.32 * k, 0.15 * k, 0.1 * k);
       roofGeos.push(box(w, 0.1, d, cx, h, cz, roofShade));
-      if (Math.random() < 0.65) roofGeos.push(pitchedRoof(w, d, rand(1.2, 2.2), cx, h + 0.1, cz, roofShade));
+      if (roll() < 0.65) roofGeos.push(pitchedRoof(w, d, rand(1.2, 2.2), cx, h + 0.1, cz, roofShade));
       const nc = Math.floor(rand(1, 3.5));
       for (let i = 0; i < nc; i++) {
         chimney(cx + rand(-w / 3, w / 3), h, cz + rand(-d / 3, d / 3), new THREE.Color(0.38 * k, 0.24 * k, 0.2 * k), roofGeos);
       }
 
-      if (Math.random() < 0.5) lanterns.push(new THREE.Vector3(fx + facing * 0.45, 3.9, cz));
+      if (roll() < 0.5) lanterns.push(new THREE.Vector3(fx + facing * 0.45, 3.9, cz));
       z -= d;
     }
   };
@@ -142,6 +159,7 @@ export function buildCity(scene) {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })));
   return {
     lanterns,
+    ways: new Ways(scene, { doors, windows, balconies }),
     setPower(k) { for (const mat of facades) mat.emissiveIntensity = 1.9 * k; }, // the lit windows
   };
 }

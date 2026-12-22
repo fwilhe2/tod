@@ -625,7 +625,7 @@ export class Game {
       if (!z) {
         let bd = Infinity;
         for (const c of this.zombies) {
-          if (c.state === 'dying' || !c.group.visible) continue;
+          if (!this.targetable(c)) continue;
           const d = c.group.position.distanceTo(this.camera.position);
           if (d < bd) { bd = d; z = c; }
         }
@@ -725,7 +725,7 @@ export class Game {
 
   // can it be locked on to yet?
   targetable(z) {
-    return z.state !== 'dying' && !(z.state === 'rise' && z.stateT < 0.6) && z.group.visible !== false;
+    return z.state !== 'dying' && !(z.state === 'rise' && z.stateT < 0.6) && z.group.visible !== false && z.label.visible;
   }
 
   // Is the player on the clock? Waiting for the next ghoul doesn't count
@@ -1118,7 +1118,7 @@ export class Game {
     const dice = this.dice('ghoul', this.spawned);
     const kind = weighted(f.mix, dice);
     const pace = rand(f.speed[0], f.speed[1], dice);
-    const special = dice(), side = dice(), depth = dice(), luck = dice(), nth = dice();
+    const special = dice(), side = dice(), depth = dice(), luck = dice(), nth = dice(), way = dice();
     const backwards = kind === 'riot'; // nobody should have to read whole sentences that way
     const tier = f.tier + KINDS[kind].tier + this.dial.words;
     const word = pickWord(backwards ? Math.min(2, tier) : tier, inUse, dice, { backwards });
@@ -1142,6 +1142,7 @@ export class Game {
         kind, special: coffee ? 'coffee' : null, tough, leg,
       });
     }
+    if (!riser && late) this.findWayIn(z, way, depth);
     this.scene.add(z.group);
     this.zombies.push(z);
     this.spawned++;
@@ -1149,6 +1150,39 @@ export class Game {
     if (KINDS[kind].tip && !this.met.has(kind)) { // the first of its kind gets an introduction
       this.met.add(kind);
       this.shout(KINDS[kind][this.lang][0], 'cool', KINDS[kind][this.lang][1]);
+    }
+  }
+
+  // not everybody comes up the street
+  findWayIn(z, roll, depth) {
+    const ways = this.world?.ways;
+    if (!ways || !['walker', 'runner', 'bloater', 'screamer', 'riot'].includes(z.kind)) return;
+    if (roll < 0.24) {
+      const door = ways.find('doors', this.baseZ - 15 - depth * 12);
+      if (door) z.beginEnter(door);
+    } else if (roll < 0.4 && (z.kind === 'walker' || z.kind === 'runner')) {
+      const window = roll < 0.32;
+      const ledge = ways.find(window ? 'windows' : 'balconies', this.baseZ - 16 - depth * 10, 8);
+      if (ledge) z.beginDrop(ledge, window);
+    }
+  }
+
+  // They get in each other's way: shoulders push apart, and the fast ones go
+  // over the slow ones.
+  jostle(dt) {
+    const crowd = this.ghouls().filter((z) => !z.thin && (z.state === 'walk' || z.state === 'attack'));
+    for (const a of crowd) for (const b of crowd) {
+      if (a === b) continue;
+      const pa = a.group.position, pb = b.group.position, dx = pb.x - pa.x, ahead = pb.z - pa.z; // the player is at +z
+      const room = 0.5 * (a.scale + b.scale);
+      if (Math.abs(dx) > room || Math.abs(ahead) > 2.4) continue;
+      if (a.kind === 'runner' && !a.crawl && a.state === 'walk' && !b.isBoss && ahead > 0.7 && ahead < 1.9 && Math.abs(dx) < 0.55 && !(a.vaulted > this.time - 3)) {
+        a.vaulted = this.time;
+        a.vault(b.crawl ? 0.55 : 1.15 * b.scale);
+        b.motion.push({ cx: 2.5, sx: 1.5, hx: 2 });
+        continue;
+      }
+      if (Math.abs(ahead) < room) pa.x -= (dx < 0 || (dx === 0 && a.seed < b.seed) ? -1 : 1) * (1 - Math.abs(dx) / room) * 0.9 * dt;
     }
   }
 
@@ -1456,6 +1490,7 @@ export class Game {
     // only the nearest few are worth all their triangles, and a shadow
     this.ghouls().map((z) => ({ z, d: z.group.position.distanceToSquared(this.camera.position) }))
       .sort((a, b) => a.d - b.d).forEach(({ z }, i) => { z.rank = i; });
+    this.jostle(dt);
     // as long as somebody screams, nobody else can be read
     const noise = this.zombies.some((z) => z.state === 'scream');
     for (const z of this.ghouls()) z.garble(noise && z.state !== 'scream' ? z.wl.jumble ?? jumble(z.word) : null);
@@ -1475,6 +1510,28 @@ export class Game {
       }
       if (ev === 'scream') { this.sfx.scream(); this.shakeT = Math.max(this.shakeT, 0.3); }
       if (ev === 'wave') this.effects.ring(z.headWorldPos(new THREE.Vector3()), 0xc090ff);
+      if (ev === 'bang') { this.sfx.bang(); this.world?.ways.rattle(z.way); }
+      if (ev === 'burst') {
+        this.sfx.burst();
+        this.world?.ways.burst(z.way);
+        const at = new THREE.Vector3(z.way.x + 0.3, 1.2, z.way.z);
+        for (let k = 0; k < 4; k++) this.fx.puff(at.clone().setY(0.4 + k * 0.6), { color: 0x6a5c4c, size: 0.7, grow: 2.5, ttl: 1.3, opacity: 0.3, vel: new THREE.Vector3(rand(0.8, 2), 0.2, rand(-0.6, 0.6)) });
+        this.fx.spray(at, new THREE.Vector3(1.2, 0, 0), 24, 0.9, 0x5a4430);
+      }
+      if (ev === 'smash') {
+        this.sfx.glass();
+        this.world?.ways.smash(z.way);
+        const at = new THREE.Vector3(z.way.x + 0.2, z.way.y + 0.8, z.way.z);
+        this.fx.spray(at, new THREE.Vector3(1.3, 0, 0.3), 34, 0.8, 0xa8c8e8);
+        this.fx.spark(at, 14, 0xc8e0ff, 5);
+      }
+      if (ev === 'thud') {
+        const at = z.group.position;
+        this.sfx.thud();
+        this.fx.puff(at.clone().setY(0.25), { color: 0x6a665e, size: 0.9, grow: 2.5, ttl: 1, opacity: 0.35 });
+        this.fx.splat(at, rand(0.8, 1.2));
+        if (at.distanceTo(this.camera.position) < 16) this.shakeT = Math.max(this.shakeT, 0.12);
+      }
       if (ev === 'splash') this.spawnSplash(z.group.position);
       if (ev === 'launch') this.sfx.whoosh();
       if (ev === 'step' && z.group.position.distanceTo(this.camera.position) < 14) {

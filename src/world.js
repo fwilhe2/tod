@@ -455,6 +455,7 @@ export function buildWorld(scene, sfx, renderer) {
   let t = 0;
   return {
     mirror,
+    ways: city.ways, // doors, windows and balconies
     storm: false, // whatever the district's own weather is
     dark: false, // the power is out
     calm: false, // steady lamps, and lightning that glows instead of strobing
@@ -469,6 +470,7 @@ export function buildWorld(scene, sfx, renderer) {
       t += dt;
       waterTime.value = t;
       canal.update(t);
+      city.ways.update(dt, camPos.z);
       lamp.position.set(camPos.x + 2, 4.2, camPos.z - 8);
       // keep both shadow boxes centred on the fight ahead of the camera
       moonlight.target.position.set(camPos.x, 0, camPos.z - 14);
@@ -496,6 +498,7 @@ export function buildWorld(scene, sfx, renderer) {
         if (since < 0.8 && !this.calm) power = Math.sin(Math.floor(since * 16) * 7.3) > 0 ? 0.9 : 0.1;
         else if (Math.abs(want - power) <= 0.004) power = want;
         city.setPower(power);
+        city.ways.power = power;
         bulbMat.color.copy(BULB).multiplyScalar(Math.max(0.015, power));
         lamp.intensity = 80 * power;
       }
@@ -586,7 +589,7 @@ export function buildWorld(scene, sfx, renderer) {
       haloOpacity.needsUpdate = coneStrength.needsUpdate = true;
       haloFog.value = cur.fog;
       // hand the pooled lights to the nearest lamps ahead of the camera
-      const near = lampGlows
+      const near = [...lampGlows, ...city.ways.lit]
         .filter((lg) => lg.pos.z < camPos.z + 4 && lg.pos.z > camPos.z - 60)
         .sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos));
       for (let i = 0; i < lightPool.length; i++) {

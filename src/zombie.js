@@ -91,10 +91,11 @@ export class Zombie {
     this.rank = 0;       // how many ghouls are closer to the player
     this.speed = speed;
     this.pace = speed; // what it currently manages
-    this.state = 'walk'; // walk | rise | trip | scream | attack | grab | knock | dying | idle | stagger | throw
+    this.state = 'walk'; // walk | rise | enter | drop | vault | trip | scream | attack | grab | knock | dying | idle | stagger | throw
     this.stateT = 0;
     this.dead = false;   // fully finished, safe to remove
     this.t = rand(0, 10);
+    this.turn = 0;       // how far it looks away from the player
     const baseScale = this.isBoss ? 3.0 : this.kind === 'brute' ? 1.42 : 1;
     this.scale = baseScale * (this.isBoss ? 1 : rand(0.92, 1.1));
     this.seed = rand(0, 100);
@@ -184,7 +185,6 @@ export class Zombie {
     shadow.renderOrder = 1;
     if (this.crawl) shadow.scale.set(1, 1.5, 1);
     g.add(shadow);
-    shadow.visible = this.kind !== 'ghost';
     this.shadow = shadow;
 
     this.wl = new WordLabel(word, this.special === 'coffee' ? 'rgba(255,196,96,0.8)' : style.accent ?? null);
@@ -631,6 +631,35 @@ export class Zombie {
     this.splashed = false;
   }
 
+  // ---------- other ways in ----------
+  // through a door: { x, z } of a doorway that faces +x
+  beginEnter(door) {
+    this.way = door;
+    this.heading = Math.PI / 2;
+    this.group.position.set(door.x - 1.5 * this.scale, 0, door.z);
+    this.label.visible = false;
+    this.setState('enter');
+  }
+
+  // Head first out of a window, or over the parapet of a balcony. It gets up
+  // again, they always do.
+  beginDrop(ledge, window) {
+    this.way = ledge;
+    this.diving = window;
+    this.heading = 1.05;
+    this.group.position.set(ledge.x + (window ? -1.1 : 0.42), ledge.y, ledge.z);
+    const go = window ? 0.35 : 1.7, land = go + Math.sqrt((2 * ledge.y) / 11);
+    this.drop = { lean: window ? 0 : 0.95, go, land, up: land + rand(0.5, 0.9), end: land + 2.7, from: this.group.position.clone() };
+    if (window) this.label.visible = false;
+    this.setState('drop');
+  }
+
+  // over somebody who is in the way. high: how far up that takes it
+  vault(high) {
+    this.leap = high;
+    this.setState('vault');
+  }
+
   drawLabel(targeted) { this.wl.draw(this.progress, targeted); this.targeted = targeted; }
 
   // the middle of the skull
@@ -675,8 +704,10 @@ export class Zombie {
     this.drawLabel(false);
   }
 
-  // returns 'strike' the frame its attack lands, 'splash' when it breaks the
-  // canal surface, 'step' on a heavy footfall
+  // returns what happened in this frame, if anything did: 'strike' when its
+  // attack lands, 'splash' when it breaks the canal surface, 'step' on a heavy
+  // footfall, 'thud' on a heavier one, 'bang', 'burst' and 'smash' for what it
+  // does to doors and windows, 'scream' and 'wave' for a scream
   update(dt, camPos, slow = 1) {
     // frozen ghouls move through syrup, but their deaths don't
     if (this.state !== 'dying') dt *= slow;
@@ -687,7 +718,11 @@ export class Zombie {
     const toCam = new THREE.Vector3(camPos.x, 0, camPos.z).sub(new THREE.Vector3(g.position.x, 0, g.position.z));
     const dist = toCam.length();
     toCam.normalize();
-    g.rotation.y = Math.atan2(toCam.x, toCam.z);
+    const bearing = Math.atan2(toCam.x, toCam.z);
+    if (this.state === 'enter' || this.state === 'drop') this.turn = this.heading - bearing;
+    else if (this.state !== 'dying') this.turn *= Math.exp(-dt * 1.9);
+    g.rotation.y = bearing + this.turn;
+    toCam.set(Math.sin(g.rotation.y), 0, Math.cos(g.rotation.y)); // it goes where it looks
 
     // the tag burns red when it's close enough to hurt
     const danger = !this.isBoss && dist < 6.5 && this.state !== 'dying';
@@ -749,6 +784,42 @@ export class Zombie {
         if (p > 2.1) { g.position.y = 0; this.setState('walk'); }
         break;
       }
+      case 'enter': {
+        // hammers on the door, and then there is no door
+        const beat = p % 0.5 < (p - dt) % 0.5;
+        if (p < 1.2) { if (beat || p === dt) event = 'bang'; break; }
+        if (p - dt < 1.2) event = 'burst';
+        this.pace += (Math.max(this.speed, 1) - this.pace) * (1 - Math.exp(-dt * 4));
+        forward(this.pace);
+        if (g.position.x > this.way.x + 0.1) this.label.visible = true;
+        if (g.position.x > this.way.x + 1.4) this.setState('walk');
+        break;
+      }
+      case 'drop': {
+        const { lean, go, land, end, from } = this.drop, dir = this.diving ? 3.4 : 1.5;
+        if (this.diving && p >= go && p - dt < go) { event = 'smash'; this.label.visible = true; }
+        const q = p - go, over = this.diving ? 1 : 0.45 * smooth(lean, go, p);
+        if (p < land) {
+          const out = (this.diving ? 3.2 * p : over) + Math.max(0, q) * dir;
+          g.position.x = from.x + Math.sin(this.heading) * out;
+          g.position.z = from.z + Math.cos(this.heading) * (this.diving ? Math.max(0, out - 1.6) : out);
+          g.position.y = from.y - 5.5 * Math.max(0, q) ** 2;
+        } else {
+          if (p - dt < land) event = 'thud';
+          g.position.y = 0;
+          forward(1.1 * Math.exp(-(p - land) * 7));
+        }
+        this.pace = 0;
+        if (p >= end) this.setState('walk');
+        break;
+      }
+      case 'vault': {
+        const q = p / 0.95;
+        g.position.y = this.leap * 4 * q * (1 - q);
+        forward(Math.max(this.speed * 1.15, 2.2));
+        if (q >= 1) { g.position.y = 0; this.pace = this.speed * 0.5; this.setState('walk'); }
+        break;
+      }
       case 'walk': {
         const crawl = this.crawl ? 0.92 : 1.04;
         this.pace += (this.speed * crawl - this.pace) * (1 - Math.exp(-dt * 3)); // nobody starts at full speed
@@ -795,7 +866,12 @@ export class Zombie {
         break;
       }
       case 'dying': {
-        forward(-(this.crawl ? 0.5 : 1.7) * Math.exp(-p * 5));
+        if (g.position.y > (this.sink ? 0 : 0.3) && !this.thin && !this.splashed) { // shot in mid-air, or off a balcony
+          this.sink = (this.sink ?? 0) + 11 * dt;
+          g.position.y = Math.max(0, g.position.y - this.sink * dt);
+          g.position.x += (this.drop ? 1.7 : 0) * dt;
+          if (g.position.y === 0) event = 'thud';
+        } else forward(-(this.crawl ? 0.5 : 1.7) * Math.exp(-p * 5));
         // burn away from a noise front: flesh chars, embers glow, then it's gone
         const burn = Math.min(1, Math.max(0, (p - 0.65) / 1.1));
         if (!this.thin) for (const m of this.burnMats) m.userData.dissolve.value = burn * 1.02;
@@ -833,7 +909,7 @@ export class Zombie {
       // its face goes where the clutch says, the rest hangs from that
       g.updateMatrixWorld(true);
       g.position.add(this.clutch.face.clone().sub(this.headWorldPos(new THREE.Vector3())).multiplyScalar(1 - Math.exp(-dt * 16 * smooth(-0.1, 0.4, p))));
-    } else if (this.state !== 'rise' && this.state !== 'dying') {
+    } else if (!['rise', 'dying', 'drop', 'vault'].includes(this.state)) {
       const over = this.thin ? 0.34 + Math.sin(this.t * 1.3) * 0.08 : 0;
       g.position.y = over + (g.position.y - over) * Math.exp(-dt * 7);
     }
@@ -844,6 +920,7 @@ export class Zombie {
       this.glowMat.opacity = this.glowBase * this.glare;
       this.eyeMat.color.copy(this.eyeBase).multiplyScalar(this.glare);
     }
+    this.shadow.visible = !this.thin && g.position.y < 0.3;
     // brutes shake the street with every footfall
     if (landed && this.kind === 'brute' && this.state === 'walk') event = 'step';
     return event;

@@ -552,6 +552,38 @@ export class Sfx {
     this.noise(this.now(), 0.5, 'bandpass', 500, 0.25, 2500, 0.3);
   }
 
+  // a fist on the wrong side of a door
+  bang() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.12, 'lowpass', 420, 0.5, 110, 0.35);
+    this.tone(t, 0.16, 'triangle', 130, 62, 0.3, 0.25);
+  }
+
+  burst() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.35, 'lowpass', 1500, 0.8, 120, 0.4);
+    this.tone(t, 0.3, 'triangle', 120, 40, 0.4, 0.3);
+    for (let i = 0; i < 5; i++) this.noise(t + 0.03 + Math.random() * 0.25, 0.05, 'bandpass', 700 + Math.random() * 1500, 0.35, 400, 0.2); // splinters
+  }
+
+  glass() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.3, 'highpass', 3000, 0.5, 6000, 0.35);
+    for (let i = 0; i < 12; i++) this.tone(t + Math.random() ** 2 * 0.9, 0.12, 'sine', 2200 + Math.random() * 4200, null, 0.05, 0.4);
+  }
+
+  // a body, from some height
+  thud() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.noise(t, 0.22, 'lowpass', 600, 0.6, 90, 0.2);
+    this.tone(t, 0.25, 'sine', 85, 32, 0.45);
+    for (let i = 0; i < 4; i++) this.noise(t + 0.02 + i * 0.03 * Math.random(), 0.02, 'bandpass', 1400 + Math.random() * 900, 0.35); // that was a rib
+  }
+
   stomp() {
     if (!this.ctx) return;
     const t = this.now();

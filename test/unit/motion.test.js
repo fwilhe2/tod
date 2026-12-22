@@ -70,6 +70,48 @@ test('a ghoul that loses a leg goes down smoothly and crawls on', () => {
   }
 });
 
+test('doors, windows, balconies and shoulders are taken smoothly', () => {
+  const ways = {
+    door: (z) => z.beginEnter({ x: -12.4, z: -20 }),
+    window: (z) => z.beginDrop({ x: -12.4, y: 3.9, z: -20 }, true),
+    balcony: (z) => z.beginDrop({ x: -12.4, y: 6.14, z: -20 }, false),
+    shoulders: (z) => z.vault(1.2),
+  };
+  for (const [name, go] of Object.entries(ways)) for (const kind of ['walker', 'runner']) for (let n = 0; n < 4; n++) {
+    const z = ghoul(kind, name === 'shoulders' ? -40 : -20);
+    if (name === 'shoulders') follow(z, 50 + n * 9);
+    go(z);
+    const events = [];
+    let lowest = 9;
+    const { worst, where } = follow(z, 60 * 9, (event) => {
+      if (event) events.push(event);
+      if (z.state === 'walk') lowest = Math.min(lowest, 0);
+      z.group.updateMatrixWorld(true);
+      lowest = Math.min(lowest, z.corpse.bones.body.getWorldPosition(new THREE.Vector3()).y);
+    });
+    assert.ok(worst < 12, `${name}, ${kind}: ${worst.toFixed(1)}° in one frame, ${where}`);
+    assert.equal(z.state, 'walk', name);
+    assert.ok(z.label.visible);
+    assert.equal(z.group.position.y, 0);
+    assert.ok(z.group.position.x > -12, `${name}: out on the street`);
+    assert.ok(lowest > -0.05, `${name}: sank to ${lowest.toFixed(2)}`);
+    assert.deepEqual(events.filter((e) => e !== 'bang'), { door: ['burst'], window: ['smash', 'thud'], balcony: ['thud'], shoulders: [] }[name]);
+  }
+});
+
+test('shot on the balcony, it still comes down', () => {
+  const z = ghoul('walker');
+  z.beginDrop({ x: -12.4, y: 6.14, z: -20 }, false);
+  follow(z, 40);
+  z.die();
+  let thuds = 0;
+  const { worst, where } = follow(z, 60 * 3, (event) => { if (event === 'thud') thuds++; });
+  assert.ok(worst < 12, `${worst.toFixed(1)}° in one frame, ${where}`);
+  assert.equal(thuds, 1);
+  assert.equal(z.group.position.y, 0);
+  assert.ok(z.group.position.x > -11.6, 'over the parapet');
+});
+
 test('taking hold and being shoved off are smooth too', () => {
   for (const kind of ['walker', 'runner', 'brute']) {
     const z = ghoul(kind, -5);

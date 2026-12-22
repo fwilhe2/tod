@@ -6,6 +6,7 @@ import { loadScores } from '../../src/attract.js';
 import { createRoute } from '../../src/modes.js';
 import { endings } from '../../src/words.js';
 const { Zombie } = await import('../../src/zombie.js');
+const { Ways } = await import('../../src/ways.js');
 import { $, emit, newGame, startPlaying, step, stepUntil, press, type, onlyGhoul, addGhoul, lastGhoul } from './helpers/game.js';
 
 // the game may only use browser timers for cosmetics, never for rules
@@ -296,6 +297,49 @@ test('a riot cop\'s word is typed from right to left', () => {
   assert.equal(z.shield, null, 'two hits and the shield is gone');
   type(g, 'rc');
   assert.equal(z.state, 'dying');
+});
+
+test('they come through doors, windows and off balconies, and all can be shot', () => {
+  const g = newGame();
+  const spots = [-10, -20, -30].map((z) => ({ x: -12.4, y: 3.14, z }));
+  const ways = new Ways(g.scene, { doors: spots, windows: spots, balconies: spots });
+  g.world = { setMood() {}, ways };
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  onlyGhoul(g, 'x').dead = true;
+  for (const [roll, word, state] of [[0.1, 'door', 'enter'], [0.3, 'window', 'drop'], [0.38, 'balcony', 'drop'], [0.9, 'street', 'walk']]) {
+    const z = send(g, 'walker', word);
+    g.findWayIn(z, roll, 0.5);
+    assert.equal(z.state, state, word);
+    for (let t = 0; t < 90 && !z.label.visible; t++) {
+      assert.ok(!g.targetable(z), 'not before it can be seen');
+      step(g, 1 / 30);
+      ways.update(1 / 30, g.baseZ);
+    }
+    type(g, word);
+    assert.equal(z.state, 'dying', word);
+    step(g, 0.5);
+  }
+  assert.ok(ways.doors.some((d) => d.angle > 1.5), 'the door stays open');
+  ways.update(1 / 30, g.baseZ - 60);
+  assert.ok(ways.doors.every((d) => d.angle === 0), 'and is shut again when nobody looks');
+  // every way is used once in a while, not twice in a row
+  const first = ways.find('balconies', -10), second = ways.find('balconies', -10, 25);
+  assert.ok(first && second && first !== second);
+});
+
+test('a runner goes over whoever is in its way', () => {
+  const g = newGame();
+  startPlaying(g);
+  g.spawned = g.waveCount();
+  onlyGhoul(g, 'x').dead = true;
+  send(g, 'walker', 'slow', 0, 16);
+  const z = send(g, 'runner', 'fast', 0, 18);
+  z.speed = 2;
+  let high = 0;
+  for (let t = 0; t < 180; t++) { step(g, 1 / 30); high = Math.max(high, z.group.position.y); }
+  assert.ok(high > 0.8, `only ${high.toFixed(2)} m up`);
+  assert.ok(z.group.position.z > g.zombies.find((o) => o.word === 'slow').group.position.z);
 });
 
 test('in a crowd, every word can still be read', () => {
